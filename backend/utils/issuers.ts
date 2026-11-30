@@ -57,6 +57,13 @@ export async function bumpNextNumber(db: Db, tenantId: number, issuerId: number 
 }
 
 /** CNPJ da nota: o escolhido na hora (cabeçalho x-issuer-id); o ativo se a loja tem um só. Com vários e sem escolha: pergunta (needChoice). */
+/** CNPJs da loja (para o operador escolher por qual emitir). */
+export async function listIssuersForNote(tenantId: number): Promise<{ id: number; label: string; document: string }[]> {
+  const rows = await prisma.tenantIssuer.findMany({ where: { tenant_id: tenantId }, orderBy: { id: "asc" }, select: { id: true, label: true, document: true, is_active: true, snapshot: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { document: true } });
+  return rows.map((r) => ({ id: r.id, label: r.label, document: String((r.is_active ? tenant?.document : (r.snapshot as any)?.document) ?? r.document ?? "") }));
+}
+
 export async function issuerForNote(req: { headers: Record<string, unknown>; body?: any }, tenantId: number, recordIssuerId?: number | null): Promise<{ id: number | null; needChoice?: { id: number; label: string; document: string }[] }> {
   const rows = await prisma.tenantIssuer.findMany({ where: { tenant_id: tenantId }, orderBy: { id: "asc" }, select: { id: true, label: true, document: true, is_active: true, snapshot: true } });
   if (rows.length < 2) return { id: rows[0]?.id ?? null };

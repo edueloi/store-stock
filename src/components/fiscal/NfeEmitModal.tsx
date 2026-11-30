@@ -51,6 +51,9 @@ interface Preview {
   };
   invoice: { status: string; rejection_reason?: string | null; number: number } | null;
   warnings: string[];
+  issuers?: { id: number; label: string; document: string }[];
+  issuer_id?: number | null;
+  issuer_locked?: boolean;
 }
 
 interface Form {
@@ -99,6 +102,17 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
   const [pickedCustomer, setPickedCustomer] = useState("");
   const [loadingCustomer, setLoadingCustomer] = useState(false);
   const cityKey = useRef("");
+  const [issuerId, setIssuerId] = useState("");
+
+  // trocou o CNPJ emissor: recarrega só série/numeração/ambiente/avisos daquele CNPJ (não mexe no que já foi digitado)
+  const changeIssuer = (id: string) => {
+    setIssuerId(id);
+    if (!id || orderId == null) return;
+    fetch(`/api/nfe/${orderId}/preview`, { headers: { ...authHeader(), "x-issuer-id": id } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((p: Preview | null) => { if (p) setPreview((cur) => (cur ? { ...cur, series: p.series, next_number: p.next_number, environment: p.environment, warnings: p.warnings } : cur)); })
+      .catch(() => {});
+  };
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -144,6 +158,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
       .then((p) => {
         if (!alive) return;
         setPreview(p);
+        setIssuerId(p.issuer_id ? String(p.issuer_id) : "");
         if (p.recipient) fillFromRecipient(p.recipient); else setForm(EMPTY);
         setForm((f) => ({
           ...f,
@@ -239,6 +254,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
 
   const submit = async () => {
     if (!preview || orderId == null) return;
+    if ((preview.issuers?.length ?? 0) > 1 && !issuerId) { setError("Escolha por qual CNPJ emitir a nota."); return; }
     setSubmitting(true); setError("");
     try {
       const body = {
@@ -257,6 +273,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
         nature: form.nature.trim() || "Venda de mercadoria",
         additional_info: form.additionalInfo.trim(),
         purchase_order: form.purchaseOrder.trim(),
+        issuer_id: issuerId ? Number(issuerId) : undefined,
         ind_pres: form.indPres,
         final_consumer: form.finalConsumer,
       };
@@ -417,6 +434,13 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
               </div>
 
               <div className="grid gap-3 sm:grid-cols-6">
+                {(preview.issuers?.length ?? 0) > 1 && (
+                  <div className="sm:col-span-6">
+                    <Select label="Emitir pelo CNPJ" value={issuerId} disabled={!!preview.issuer_locked} onChange={(e) => changeIssuer(e.target.value)}
+                      options={[{ value: "", label: "Selecione o CNPJ emissor..." }, ...(preview.issuers ?? []).map((i) => ({ value: String(i.id), label: `${i.label || "CNPJ"} · ${i.document}` }))]} />
+                    {preview.issuer_locked && <p className="mt-1 text-[11px] text-slate-500">Esta nota já foi criada neste CNPJ.</p>}
+                  </div>
+                )}
                 <div className="sm:col-span-3"><Input label="E-mail (opcional)" value={form.email} autoComplete="off" onChange={(e) => set("email", e.target.value)} /></div>
                 <div className="sm:col-span-3"><Input label="Telefone (opcional)" value={form.phone} inputMode="tel" autoComplete="off" placeholder="(00) 00000-0000" onChange={(e) => set("phone", maskPhone(e.target.value))} /></div>
                 <div className="sm:col-span-3"><Select label="Frete" value={form.freightMode} onChange={(e) => set("freightMode", e.target.value)} options={FREIGHT_OPTIONS} /></div>

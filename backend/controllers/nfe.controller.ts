@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 
 import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
-import { activeIssuerId, bumpNextNumber, fiscalTenant, issuerClause, issuerForNote } from "../utils/issuers";
+import { activeIssuerId, bumpNextNumber, fiscalTenant, issuerClause, issuerForNote, listIssuersForNote } from "../utils/issuers";
 import { emitirNfe, cancelarNfe } from "../services/nfe/emitir";
 import { ibgeCityCode } from "../services/nfe/ibge";
 import type { NfeFreight, NfeFreightMode, NfeRecipient } from "../services/nfe/xmlBuilder";
@@ -119,7 +119,11 @@ export async function previewNfe(req: Request, res: Response) {
 
     const invoice = await prisma.nfeInvoice.findUnique({ where: { order_id: orderId } });
     const recipient = (invoice?.recipient as unknown as NfeRecipient | null) ?? (await suggestRecipient(order));
-    const tenant = await fiscalTenant(tenantId, order.issuer_id ?? (await activeIssuerId(tenantId)));
+    const issuerList = await listIssuersForNote(tenantId);
+    const pick = await issuerForNote(req, tenantId, order.issuer_id);
+    // nota já criada fica no CNPJ dela; senão o do pedido/O.S. (ou o escolhido); com 2+ CNPJs e sem definição, o operador escolhe no modal
+    const effectiveIssuerId: number | null = invoice?.issuer_id ?? pick.id ?? null;
+    const tenant = await fiscalTenant(tenantId, effectiveIssuerId ?? (await activeIssuerId(tenantId)));
 
     const warnings: string[] = [];
     if (order.items.length === 0) warnings.push("Este pedido não tem produtos: NF-e é para mercadoria. Serviço sai pela NFS-e.");
@@ -134,6 +138,9 @@ export async function previewNfe(req: Request, res: Response) {
       recipient,
       recipient_problems: recipientProblems(recipient),
       issuer: { document: tenant?.document ?? null, state: tenant?.address_state ?? null },
+      issuers: issuerList.length > 1 ? issuerList : [],
+      issuer_id: effectiveIssuerId,
+      issuer_locked: !!invoice,
       environment: tenant?.nfce_environment === "producao" ? "producao" : "homologacao",
       series: (tenant as { nfe_series?: number | null } | null)?.nfe_series ?? 1,
       next_number: (tenant as { nfe_next_number?: number | null } | null)?.nfe_next_number ?? 1,
