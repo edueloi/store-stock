@@ -141,7 +141,7 @@ export async function previewNfe(req: Request, res: Response) {
         nature: invoice?.nature ?? "Venda de mercadoria",
         freight: (invoice?.freight as unknown as NfeFreight | null) ?? { mode: "9", value: 0, carrier: null },
         ind_pres: invoice?.ind_pres ?? "1",
-        additional_info: invoice?.additional_info ?? (order.order_label ? `Obra/Ref.: ${order.order_label}` : ""),
+        additional_info: invoice?.additional_info ?? [`Pedido nº ${String(order.id).padStart(6, "0")}`, order.order_label ? `Obra/Ref.: ${order.order_label}` : ""].filter(Boolean).join(" | "),
         final_consumer: invoice?.final_consumer ?? null,
       },
       invoice,

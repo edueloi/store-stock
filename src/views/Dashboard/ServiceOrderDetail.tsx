@@ -46,6 +46,7 @@ import Modal from "../../components/ui/Modal";
 import Combobox from "../../components/ui/Combobox";
 import { useToast } from "../../components/ui/Toast";
 import NfceOrderPanel from "../../components/fiscal/NfceOrderPanel";
+import NfeEmitModal from "../../components/fiscal/NfeEmitModal";
 import DepositModal from "../../components/DepositModal";
 import { computeMeasuredPrice, measureUnitAbbr, sideUnitOf, defaultMeasureUnit, toProductMeasure } from "../../utils/measurePricing";
 import MeasureUnitPicker from "../../components/MeasureUnitPicker";
@@ -162,6 +163,7 @@ export default function ServiceOrderDetail() {
   const [nfseCodigoServico, setNfseCodigoServico] = useState("140601");
   const [nfseDescricao, setNfseDescricao] = useState("");
   const [nfseEmitting, setNfseEmitting] = useState(false);
+  const [nfeModalOrderId, setNfeModalOrderId] = useState<number | null>(null);
   const [nfseError, setNfseError] = useState<string | null>(null);
   const [warrantyDays, setWarrantyDays] = useState("");
   const [warrantyTerms, setWarrantyTerms] = useState("");
@@ -1596,6 +1598,20 @@ export default function ServiceOrderDetail() {
 
           {selected.invoiced_order_id && fiscalDocs.nfce && <NfceOrderPanel orderId={selected.invoiced_order_id} autoEmit={autoEmitNfce} confirmFiscal />}
 
+          {/* NF-e (modelo 55) — nota de mercadoria das peças, com destinatário identificado */}
+          {fiscalDocs.nfe && (
+            <ContentCard padding="md" className="space-y-3">
+              <p className="text-[10px] font-semibold text-slate-400">NF-e (Mercadoria)</p>
+              {selected.invoiced_order_id ? (
+                <Button variant="outline" size="sm" onClick={() => setNfeModalOrderId(selected.invoiced_order_id as number)} className="w-full justify-center">
+                  Gerar NF-e
+                </Button>
+              ) : (
+                <p className="text-[11px] font-semibold text-slate-400">Disponível depois que a ordem for faturada (gera o pedido com as peças).</p>
+              )}
+            </ContentCard>
+          )}
+
           {/* NFS-e — emitida sobre a mão de obra (peças já geram NFC-e na venda) */}
           {fiscalDocs.nfse && Number(selected.service_value) > 0 && (
             <ContentCard padding="md" className="space-y-3">
@@ -2365,6 +2381,8 @@ export default function ServiceOrderDetail() {
             : "Tem certeza que deseja excluir esta ordem de serviço? Peças já debitadas do estoque serão devolvidas. Essa ação não pode ser desfeita."}
         </p>
       </Modal>
+
+      <NfeEmitModal orderId={nfeModalOrderId} onClose={() => setNfeModalOrderId(null)} onDone={() => fetchOrder(true)} />
     </div>
   );
 }

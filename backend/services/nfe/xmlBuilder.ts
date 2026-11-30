@@ -203,6 +203,8 @@ export function buildNfeXml(input: BuildNfeInput): BuildNfeResult {
     if (vFreteItem > 0) prod.ele("vFrete").txt(vFreteItem.toFixed(2));
     if (vOutroItem > 0) prod.ele("vOutro").txt(vOutroItem.toFixed(2));
     prod.ele("indTot").txt("1");
+    // xPed: número do pedido (o cliente do destinatário usa para conciliar a nota com a compra)
+    prod.ele("xPed").txt(String(order.id).padStart(6, "0"));
 
     const imposto = det.ele("imposto");
     const icms = imposto.ele("ICMS");
