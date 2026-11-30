@@ -7,6 +7,7 @@ import Modal from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { useCnpjLookup, type CnpjInfo } from "../../lib/cnpjLookup";
 import CnpjStatusNotice from "../CnpjStatusNotice";
+import FiscalCodeLookup from "./FiscalCodeLookup";
 
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const jsonHeader = () => ({ ...authHeader(), "Content-Type": "application/json" });
@@ -51,6 +52,7 @@ interface Preview {
   };
   invoice: { status: string; rejection_reason?: string | null; number: number } | null;
   warnings: string[];
+  items?: { id: number; name: string; quantity: number; ncm: string; catalog: boolean }[];
   issuers?: { id: number; label: string; document: string }[];
   issuer_id?: number | null;
   issuer_locked?: boolean;
@@ -103,6 +105,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
   const [loadingCustomer, setLoadingCustomer] = useState(false);
   const cityKey = useRef("");
   const [issuerId, setIssuerId] = useState("");
+  const [itemNcm, setItemNcm] = useState<Record<number, string>>({});
 
   // trocou o CNPJ emissor: recarrega só série/numeração/ambiente/avisos daquele CNPJ (não mexe no que já foi digitado)
   const changeIssuer = (id: string) => {
@@ -159,6 +162,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
         if (!alive) return;
         setPreview(p);
         setIssuerId(p.issuer_id ? String(p.issuer_id) : "");
+        setItemNcm(Object.fromEntries((p.items ?? []).map((it) => [it.id, it.ncm])));
         if (p.recipient) fillFromRecipient(p.recipient); else setForm(EMPTY);
         setForm((f) => ({
           ...f,
@@ -255,6 +259,8 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
   const submit = async () => {
     if (!preview || orderId == null) return;
     if ((preview.issuers?.length ?? 0) > 1 && !issuerId) { setError("Escolha por qual CNPJ emitir a nota."); return; }
+    const badNcm = (preview.items ?? []).find((it) => digits(itemNcm[it.id] ?? "").length !== 8);
+    if (badNcm) { setError(`Informe o NCM (8 dígitos) de "${badNcm.name}".`); return; }
     setSubmitting(true); setError("");
     try {
       const body = {
@@ -274,6 +280,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
         additional_info: form.additionalInfo.trim(),
         purchase_order: form.purchaseOrder.trim(),
         issuer_id: issuerId ? Number(issuerId) : undefined,
+        items_ncm: (preview.items ?? []).filter((it) => digits(itemNcm[it.id] ?? "") !== it.ncm).map((it) => ({ item_id: it.id, ncm: digits(itemNcm[it.id] ?? "") })),
         ind_pres: form.indPres,
         final_consumer: form.finalConsumer,
       };
@@ -354,7 +361,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
             ? <Alert variant="warning" title="Ambiente de PRODUÇÃO">A nota terá valor fiscal e será enviada de verdade à SEFAZ.</Alert>
             : <Alert variant="info">Ambiente de <b>homologação</b> (teste): a nota não tem valor fiscal.</Alert>}
           {preview.invoice?.rejection_reason && <Alert variant="error" title={`Nota nº ${preview.invoice.number} recusada`}>{preview.invoice.rejection_reason}</Alert>}
-          {preview.warnings.map((w) => <Alert key={w} variant="warning">{w}</Alert>)}
+          {preview.warnings.filter((w) => !(w.includes("sem NCM") && (preview.items ?? []).every((it) => digits(itemNcm[it.id] ?? "").length === 8))).map((w) => <Alert key={w} variant="warning">{w}</Alert>)}
 
           {step === 1 && (
             <section className="space-y-3">
@@ -450,6 +457,26 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
                     <div className="sm:col-span-3"><Input label="Transportadora" value={form.carrierName} onChange={(e) => set("carrierName", e.target.value)} /></div>
                     <div className="sm:col-span-3"><Input label="CNPJ da transportadora" value={form.carrierDocument} inputMode="numeric" autoComplete="off" onChange={(e) => set("carrierDocument", maskDoc(e.target.value))} /></div>
                   </>
+                )}
+                {(preview.items?.length ?? 0) > 0 && (
+                  <div className="sm:col-span-6 space-y-2 rounded-xl border border-slate-200 p-3">
+                    <p className="text-xs font-semibold text-slate-700">Itens e NCM <span className="font-normal text-slate-400">(confira antes de emitir)</span></p>
+                    {preview.items!.map((it) => {
+                      const v = itemNcm[it.id] ?? "";
+                      const ok = digits(v).length === 8;
+                      return (
+                        <div key={it.id} className="flex flex-wrap items-start gap-2">
+                          <div className="min-w-0 flex-1 basis-48">
+                            <p className="truncate text-xs font-medium text-slate-800" title={it.name}>{it.name}</p>
+                            <p className="text-[11px] text-slate-400">{it.quantity} un{it.catalog ? " · produto do catálogo (alterar muda o cadastro dele)" : " · item avulso"}</p>
+                          </div>
+                          <div className="w-36"><Input value={v} inputMode="numeric" placeholder="NCM" className="font-mono" error={!ok ? "8 dígitos" : undefined}
+                            onChange={(e) => setItemNcm((m) => ({ ...m, [it.id]: digits(e.target.value).slice(0, 8) }))} /></div>
+                          <FiscalCodeLookup kind="ncm" token={localStorage.getItem("token")} onSelect={(c) => setItemNcm((m) => ({ ...m, [it.id]: digits(String(c.code)).slice(0, 8) }))} />
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
                 <div className="sm:col-span-6"><Input label="Nº do pedido de compra do cliente (opcional)" value={form.purchaseOrder} maxLength={15} autoComplete="off" placeholder="Ex.: 64463695" onChange={(e) => set("purchaseOrder", e.target.value.replace(/[^A-Za-z0-9._/-]/g, ""))} hint="Vai no XML (xPed) e no item (nItemPed) para a empresa casar a nota com o pedido ao importar." /></div>
                 <div className="sm:col-span-6">

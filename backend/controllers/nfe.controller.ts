@@ -138,6 +138,7 @@ export async function previewNfe(req: Request, res: Response) {
       recipient,
       recipient_problems: recipientProblems(recipient),
       issuer: { document: tenant?.document ?? null, state: tenant?.address_state ?? null },
+      items: order.items.map((it) => ({ id: it.id, name: it.product?.name ?? it.name ?? "Item", quantity: it.quantity, ncm: digits(it.product?.ncm ?? it.ncm), catalog: !!it.product_id })),
       issuers: issuerList.length > 1 ? issuerList : [],
       issuer_id: effectiveIssuerId,
       issuer_locked: !!invoice,
@@ -227,6 +228,7 @@ interface EmitBody {
   nature?: string;
   additional_info?: string;
   purchase_order?: string;
+  items_ncm?: { item_id: number; ncm: string }[];
   ind_pres?: string;
   final_consumer?: boolean;
 }
@@ -243,6 +245,18 @@ async function createOrUpdateAndEmit(req: Request, res: Response, isRetry: boole
 
     let invoice = await prisma.nfeInvoice.findUnique({ where: { order_id: orderId } });
     if (invoice?.status === "authorized") { res.status(409).json({ error: "NF-e já autorizada" }); return; }
+
+    // NCM corrigido no modal: item avulso grava no item do pedido; item de catálogo corrige o NCM do próprio produto
+    if (Array.isArray(body.items_ncm)) {
+      for (const row of body.items_ncm.slice(0, 200)) {
+        const ncm = digits(row?.ncm);
+        if (ncm.length !== 8) continue;
+        const item = await prisma.orderItem.findFirst({ where: { id: Number(row.item_id), order_id: orderId }, select: { id: true, product_id: true } });
+        if (!item) continue;
+        if (item.product_id) await prisma.product.updateMany({ where: { id: item.product_id, tenant_id: tenantId }, data: { ncm } });
+        else await prisma.orderItem.update({ where: { id: item.id }, data: { ncm } });
+      }
+    }
     if (isRetry && !invoice) { res.status(404).json({ error: "NF-e não encontrada para este pedido" }); return; }
 
     // dados: os enviados agora; senão os guardados da tentativa anterior
