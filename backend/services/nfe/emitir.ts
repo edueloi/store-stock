@@ -175,7 +175,7 @@ async function emitirNfeCore(orderId: number): Promise<void> {
 
     const { chaveAcesso, xml, totalNota } = buildNfeXml({
       tenant: tenant!, order: order!, items: itemsForXml, payments, numero: invoice!.number, serie: invoice!.series,
-      recipient, freight, natureOfOperation: invoice!.nature || "Venda de mercadoria", additionalInfo: invoice!.additional_info,
+      recipient, freight, natureOfOperation: invoice!.nature || "Venda de mercadoria", additionalInfo: invoice!.additional_info, purchaseOrder: invoice!.purchase_order,
       indPres: invoice!.ind_pres === "9" ? "9" : "1", finalConsumer: invoice!.final_consumer,
     });
 

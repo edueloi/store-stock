@@ -46,6 +46,7 @@ interface Preview {
     freight: { mode: string; value: number; carrier?: { document?: string | null; name?: string | null } | null };
     ind_pres: string;
     additional_info: string;
+    purchase_order?: string;
     final_consumer: boolean | null;
   };
   invoice: { status: string; rejection_reason?: string | null; number: number } | null;
@@ -56,12 +57,12 @@ interface Form {
   document: string; name: string; ie_indicator: "1" | "2" | "9"; ie: string; email: string; phone: string;
   street: string; number: string; complement: string; district: string; city: string; state: string; zip: string; city_code: string;
   freightMode: string; freightValue: string; carrierName: string; carrierDocument: string;
-  nature: string; additionalInfo: string; indPres: string; finalConsumer: boolean;
+  nature: string; additionalInfo: string; purchaseOrder: string; indPres: string; finalConsumer: boolean;
 }
 
 const EMPTY: Form = {
   document: "", name: "", ie_indicator: "9", ie: "", email: "", phone: "", street: "", number: "", complement: "", district: "", city: "", state: "", zip: "", city_code: "",
-  freightMode: "9", freightValue: "", carrierName: "", carrierDocument: "", nature: "Venda de mercadoria", additionalInfo: "", indPres: "1", finalConsumer: true,
+  freightMode: "9", freightValue: "", carrierName: "", carrierDocument: "", nature: "Venda de mercadoria", additionalInfo: "", purchaseOrder: "", indPres: "1", finalConsumer: true,
 };
 
 const FREIGHT_OPTIONS = [
@@ -148,7 +149,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
           ...f,
           freightMode: p.defaults.freight?.mode ?? "9", freightValue: p.defaults.freight?.value ? String(p.defaults.freight.value) : "",
           carrierName: p.defaults.freight?.carrier?.name ?? "", carrierDocument: p.defaults.freight?.carrier?.document ?? "",
-          nature: p.defaults.nature, additionalInfo: p.defaults.additional_info ?? "", indPres: p.defaults.ind_pres === "9" ? "9" : "1",
+          nature: p.defaults.nature, additionalInfo: p.defaults.additional_info ?? "", purchaseOrder: p.defaults.purchase_order ?? "", indPres: p.defaults.ind_pres === "9" ? "9" : "1",
           finalConsumer: p.defaults.final_consumer ?? (p.recipient?.ie_indicator ?? "9") === "9",
         }));
         if ((p.defaults.freight?.mode ?? "9") !== "9" || p.defaults.additional_info) setShowMore(true);
@@ -255,6 +256,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
         },
         nature: form.nature.trim() || "Venda de mercadoria",
         additional_info: form.additionalInfo.trim(),
+        purchase_order: form.purchaseOrder.trim(),
         ind_pres: form.indPres,
         final_consumer: form.finalConsumer,
       };
@@ -425,6 +427,7 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
                     <div className="sm:col-span-3"><Input label="CNPJ da transportadora" value={form.carrierDocument} inputMode="numeric" autoComplete="off" onChange={(e) => set("carrierDocument", maskDoc(e.target.value))} /></div>
                   </>
                 )}
+                <div className="sm:col-span-6"><Input label="Nº do pedido de compra do cliente (opcional)" value={form.purchaseOrder} maxLength={15} autoComplete="off" placeholder="Ex.: 64463695" onChange={(e) => set("purchaseOrder", e.target.value.replace(/[^A-Za-z0-9._/-]/g, ""))} hint="Vai no XML (xPed) e no item (nItemPed) para a empresa casar a nota com o pedido ao importar." /></div>
                 <div className="sm:col-span-6">
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">Informações adicionais (saem no DANFE)</label>
                   <textarea value={form.additionalInfo} onChange={(e) => set("additionalInfo", e.target.value)} rows={2}

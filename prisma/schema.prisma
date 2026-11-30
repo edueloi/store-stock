@@ -832,6 +832,7 @@ model NfeInvoice {
   recipient        Json?     // destinatário (documento, nome, IE, endereço com código IBGE)
   freight          Json?     // modalidade do frete, valor e transportadora
   additional_info  String?   @db.Text
+  purchase_order   String?   @db.VarChar(15) // xPed: nº do pedido de compra do cliente (a empresa concilia o XML com o pedido)
   ind_pres         String?   @db.VarChar(2)
   final_consumer   Boolean   @default(false)
 

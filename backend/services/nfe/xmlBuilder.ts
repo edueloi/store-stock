@@ -46,6 +46,7 @@ export interface BuildNfeInput {
   freight: NfeFreight;
   natureOfOperation: string;
   additionalInfo?: string | null;
+  purchaseOrder?: string | null;
   indPres: "1" | "9";
   finalConsumer: boolean;
 }
@@ -70,6 +71,7 @@ export function cfopForDestination(cfop: string | null | undefined, idDest: 1 | 
 
 export function buildNfeXml(input: BuildNfeInput): BuildNfeResult {
   const { tenant, order, items, numero, serie, recipient, freight, natureOfOperation, additionalInfo, indPres, finalConsumer } = input;
+  const purchaseOrder = String(input.purchaseOrder ?? "").replace(/[^A-Za-z0-9._/-]/g, "").slice(0, 15);
   const isHomologacao = tenant.nfce_environment !== "producao"; // mesmo ambiente por CNPJ da NFC-e
   const emitterUf = (tenant.address_state || "SP").toUpperCase();
   const idDest: 1 | 2 = recipient.address.state.toUpperCase() === emitterUf ? 1 : 2;
@@ -203,8 +205,8 @@ export function buildNfeXml(input: BuildNfeInput): BuildNfeResult {
     if (vFreteItem > 0) prod.ele("vFrete").txt(vFreteItem.toFixed(2));
     if (vOutroItem > 0) prod.ele("vOutro").txt(vOutroItem.toFixed(2));
     prod.ele("indTot").txt("1");
-    // xPed: número do pedido (o cliente do destinatário usa para conciliar a nota com a compra)
-    prod.ele("xPed").txt(String(order.id).padStart(6, "0"));
+    // xPed/nItemPed: pedido de compra do cliente e o nº do item nele — o ERP do destinatário usa para casar a nota com o pedido
+    if (purchaseOrder) { prod.ele("xPed").txt(purchaseOrder); prod.ele("nItemPed").txt(String(idx + 1)); }
 
     const imposto = det.ele("imposto");
     const icms = imposto.ele("ICMS");

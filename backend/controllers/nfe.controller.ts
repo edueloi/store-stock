@@ -141,7 +141,8 @@ export async function previewNfe(req: Request, res: Response) {
         nature: invoice?.nature ?? "Venda de mercadoria",
         freight: (invoice?.freight as unknown as NfeFreight | null) ?? { mode: "9", value: 0, carrier: null },
         ind_pres: invoice?.ind_pres ?? "1",
-        additional_info: invoice?.additional_info ?? [`Pedido nº ${String(order.id).padStart(6, "0")}`, order.order_label ? `Obra/Ref.: ${order.order_label}` : ""].filter(Boolean).join(" | "),
+        additional_info: invoice?.additional_info ?? (order.order_label ? `Obra/Ref.: ${order.order_label}` : ""),
+        purchase_order: invoice?.purchase_order ?? "",
         final_consumer: invoice?.final_consumer ?? null,
       },
       invoice,
@@ -218,6 +219,7 @@ interface EmitBody {
   freight?: Partial<NfeFreight>;
   nature?: string;
   additional_info?: string;
+  purchase_order?: string;
   ind_pres?: string;
   final_consumer?: boolean;
 }
@@ -249,6 +251,7 @@ async function createOrUpdateAndEmit(req: Request, res: Response, isRetry: boole
       recipient: recipient as unknown as object,
       freight: freight as unknown as object,
       additional_info: body.additional_info !== undefined ? text(body.additional_info, 2000) || null : invoice?.additional_info ?? null,
+      purchase_order: body.purchase_order !== undefined ? String(body.purchase_order).replace(/[^A-Za-z0-9._/-]/g, "").slice(0, 15) || null : invoice?.purchase_order ?? null,
       ind_pres: body.ind_pres === "9" ? "9" : (invoice?.ind_pres === "9" && body.ind_pres === undefined ? "9" : "1"),
       final_consumer: body.final_consumer !== undefined ? !!body.final_consumer : (invoice?.final_consumer ?? recipient!.ie_indicator === "9"),
     };
