@@ -56,7 +56,6 @@ import {
   SectionTitle, StatGrid, StatCard, ContentCard, PanelCard,
   FilterLine, FilterLineSection, FilterLineItem, FilterLineSearch, DatePicker,
 } from "../../components/ui";
-import { FilterPopover } from "../../components/ui/FilterPopover";
 
 // Baixa um arquivo autenticado (Bearer token) via fetch+blob — um <a href> direto
 // não envia o header Authorization e o backend responde 401.
@@ -465,7 +464,8 @@ export default function Orders() {
   const [exporting, setExporting] = useState(false);
 
   // Date filter — default: first → last day of current month
-  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const todayStr = () => localIso(new Date());
   const firstOfMonthStr = (d = new Date()) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
   const lastOfMonthStr = (d = new Date()) => {
@@ -474,10 +474,6 @@ export default function Orders() {
   };
   const [dateFrom, setDateFrom] = useState(firstOfMonthStr());
   const [dateTo,   setDateTo]   = useState(lastOfMonthStr());
-  const [draftStatus, setDraftStatus] = useState("all");
-  const [draftType, setDraftType] = useState("all");
-  const [draftFrom, setDraftFrom] = useState("");
-  const [draftTo, setDraftTo] = useState("");
 
   // Sort
   type SortField = "id" | "date" | "total";
@@ -1313,7 +1309,7 @@ ${
 
   const datePresets = [
     { label: "Hoje", from: todayStr(), to: todayStr() },
-    { label: "7d", from: (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10); })(), to: todayStr() },
+    { label: "7d", from: (() => { const d = new Date(); d.setDate(d.getDate() - 6); return localIso(d); })(), to: todayStr() },
     { label: "Mês", from: firstOfMonthStr(), to: lastOfMonthStr() },
     { label: "Tudo", from: "", to: "" },
   ];
@@ -1343,13 +1339,9 @@ ${
   if (selectedStatus !== "all") filterChips.push({ key: "status", label: `Status: ${STATUS_OPTIONS.find((o) => o.value === selectedStatus)?.label ?? selectedStatus}`, onRemove: () => setSelectedStatus("all") });
   if (selectedType !== "all") filterChips.push({ key: "type", label: `Tipo: ${TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? selectedType}`, onRemove: () => setSelectedType("all") });
   if (!dateIsDefault) filterChips.push({ key: "date", label: `Período: ${dateLabel}`, onRemove: () => { setDateFrom(monthFrom); setDateTo(monthTo); } });
-  const activeFilterCount = filterChips.length;
 
-  const openFilters = () => { setDraftStatus(selectedStatus); setDraftType(selectedType); setDraftFrom(dateFrom); setDraftTo(dateTo); };
-  const applyFilters = () => { setSelectedStatus(draftStatus); setSelectedType(draftType); setDateFrom(draftFrom); setDateTo(draftTo); };
   const clearFilters = () => {
     setSelectedStatus("all"); setSelectedType("all"); setDateFrom(monthFrom); setDateTo(monthTo);
-    setDraftStatus("all"); setDraftType("all"); setDraftFrom(monthFrom); setDraftTo(monthTo);
   };
 
   return (
@@ -1405,56 +1397,30 @@ ${
               className="h-[34px]"
             />
           </FilterLineItem>
-          <FilterPopover
-            activeCount={activeFilterCount}
-            onOpen={openFilters}
-            onApply={applyFilters}
-            onClear={clearFilters}
-          >
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">Status</label>
-              <Select
-                aria-label="Filtrar por status"
-                value={draftStatus}
-                onChange={(e) => setDraftStatus(e.target.value)}
-                options={STATUS_OPTIONS}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">Tipo</label>
-              <Select
-                aria-label="Filtrar por tipo"
-                value={draftType}
-                onChange={(e) => setDraftType(e.target.value)}
-                options={TYPE_OPTIONS}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">Período</label>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="min-w-0"><DatePicker value={draftFrom || null} onChange={(v) => setDraftFrom(v ?? "")} /></div>
-                <div className="min-w-0"><DatePicker value={draftTo || null} onChange={(v) => setDraftTo(v ?? "")} /></div>
-              </div>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {datePresets.map((p) => {
-                  const active = p.from === draftFrom && p.to === draftTo;
-                  return (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => { setDraftFrom(p.from); setDraftTo(p.to); }}
-                      className={cn(
-                        "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                        active ? "border-blue-200 bg-blue-50 text-blue-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"
-                      )}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </FilterPopover>
+          <div className="w-full min-w-0 sm:w-[170px]">
+            <Select aria-label="Filtrar por status" value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} options={STATUS_OPTIONS} />
+          </div>
+          <div className="w-full min-w-0 sm:w-[160px]">
+            <Select aria-label="Filtrar por tipo" value={selectedType} onChange={(e) => setSelectedType(e.target.value)} options={TYPE_OPTIONS} />
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-slate-500">De</span>
+            <div className="w-[150px] min-w-0"><DatePicker value={dateFrom || null} onChange={(v) => setDateFrom(v ?? "")} /></div>
+            <span className="text-[11px] font-medium text-slate-500">até</span>
+            <div className="w-[150px] min-w-0"><DatePicker value={dateTo || null} onChange={(v) => setDateTo(v ?? "")} /></div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {datePresets.map((p) => {
+              const active = p.from === dateFrom && p.to === dateTo;
+              return (
+                <button key={p.label} type="button" onClick={() => { setDateFrom(p.from); setDateTo(p.to); }}
+                  className={cn("rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
+                    active ? "border-blue-200 bg-blue-50 text-blue-600" : "border-slate-200 text-slate-500 hover:bg-slate-50")}>
+                  {p.label === "7d" ? "7 dias" : p.label}
+                </button>
+              );
+            })}
+          </div>
         </FilterLineSection>
       </FilterLine>
 

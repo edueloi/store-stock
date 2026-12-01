@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
 import { localDateString } from "../utils/date";
+import { issuerClause } from "../utils/issuers";
 import { cancelarNfce } from "../services/nfce/cancelar";
 import { cancelarNfe } from "../services/nfe/emitir";
 import { emitToTenant } from "../services/realtime.service";
@@ -116,7 +117,8 @@ export async function listOrders(req: Request, res: Response) {
     const tenantId = getTenantId(req);
     const limit = req.query.limit ? Number(req.query.limit) : undefined;
     const orders = await prisma.order.findMany({
-      where: { tenant_id: tenantId, status: { not: "nfe_avulsa" } }, // pedido interno da NF-e avulsa não é venda
+      // pedido interno da NF-e avulsa não é venda; respeita o CNPJ escolhido no topo (Todos / um CNPJ)
+      where: { tenant_id: tenantId, status: { not: "nfe_avulsa" }, AND: (await issuerClause(req, tenantId)) as any },
       orderBy: { created_at: "desc" },
       take: limit,
       include: {
