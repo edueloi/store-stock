@@ -133,8 +133,12 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
 
   // Consulta o CNPJ na Receita ao completar os 14 dígitos: completa só o que estiver vazio
   const cnpj = useCnpjLookup((d: CnpjInfo) => {
+    // IE: a ativa do estado do endereço (senão qualquer ativa); achou => contribuinte (indicador 1), a não ser que o operador já tenha preenchido
+    const regs = (d.state_registrations ?? []).filter((r) => r.active);
+    const reg = regs.find((r) => r.state === d.address.state.toUpperCase()) ?? regs[0];
     setForm((f) => ({
       ...f,
+      ...(reg && !f.ie.trim() && f.ie_indicator !== "2" ? { ie: digits(reg.number), ie_indicator: "1" as const, finalConsumer: false } : {}),
       name: f.name.trim() ? f.name : (d.legal_name || d.trade_name),
       email: f.email.trim() ? f.email : d.email,
       phone: f.phone.trim() ? f.phone : maskPhone(d.phone),

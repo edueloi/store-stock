@@ -21,6 +21,8 @@ export interface CnpjInfo {
   email: string;
   phone: string;
   address: { zip: string; street: string; number: string; complement: string; district: string; city: string; state: string };
+  /** Inscrições estaduais do CNPJ (pode vir vazio se a fonte não respondeu). */
+  state_registrations?: { number: string; state: string; active: boolean }[];
 }
 
 export function onlyDigits(value: string): string {
