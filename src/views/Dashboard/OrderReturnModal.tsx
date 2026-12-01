@@ -53,6 +53,8 @@ interface CatalogProduct {
   sale_unit?: string | null;
   barcode?: string | null;
   sku?: string | null;
+  is_active?: boolean;
+  track_stock?: boolean;
 }
 
 interface ExchangeLine {
@@ -124,13 +126,14 @@ export default function OrderReturnModal({
   const deadline = returnDeadlineDays ?? 30;
   const isWithinDeadline = daysSinceOrder <= deadline;
 
+  // o catálogo carrega assim que o modal abre: assim, bipar um produto que não é da venda já acha o produto novo
   useEffect(() => {
-    if (!exchangeOn || catalog) return;
+    if (catalog) return;
     fetch("/api/products", { headers: { Authorization: `Bearer ${token()}` } })
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setCatalog(Array.isArray(data) ? data : (data?.products ?? [])))
       .catch(() => setCatalog([]));
-  }, [exchangeOn, catalog]);
+  }, [catalog]);
 
   const setQty = (item: ReturnableItem, quantity: number) => {
     const q = Math.max(0, Math.min(availableOf(item), Math.floor(quantity) || 0));
@@ -167,11 +170,17 @@ export default function OrderReturnModal({
   const payCheck = checkPayLines(payLines, due, !!customerId);
   const payOk = due <= 0.009 || payCheck.ok;
 
+  // busca por nome, código de barras ou SKU (sem acento, várias palavras); código exato vem primeiro, ativos antes de inativos
+  const fold = (v?: string | null) => (v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
   const results = useMemo(() => {
     if (!catalog) return [];
-    const q = query.trim().toLowerCase();
-    const list = q ? catalog.filter((p) => p.name?.toLowerCase().includes(q)) : catalog;
-    return list.slice(0, 8);
+    const q = fold(query);
+    if (!q) return [];
+    const terms = q.split(/s+/).filter(Boolean);
+    const hits = catalog.filter((p) => { const hay = [fold(p.name), fold(p.barcode), fold(p.sku)]; return terms.every((t) => hay.some((h) => h.includes(t))); });
+    const exact = (p: CatalogProduct) => (fold(p.barcode) === q || fold(p.sku) === q ? 0 : 1);
+    hits.sort((a, b) => exact(a) - exact(b) || Number(b.is_active !== false) - Number(a.is_active !== false) || (a.name ?? "").localeCompare(b.name ?? ""));
+    return hits.slice(0, 15);
   }, [catalog, query]);
 
   const addExchange = (product: CatalogProduct) => {
@@ -189,6 +198,7 @@ export default function OrderReturnModal({
   };
 
   const [scanCode, setScanCode] = useState("");
+  const inactiveNote = (p: CatalogProduct) => (p.is_active === false ? " (produto INATIVO no cadastro)" : "");
   const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const norm = (v?: string | null) => (v ?? "").trim().toLowerCase();
@@ -209,20 +219,23 @@ export default function OrderReturnModal({
       }
       return;
     }
-    if (exchangeOn) {
-      const prod = catalog?.find((p) => norm(p.barcode) === code || norm(p.sku) === code);
-      if (prod) {
-        addExchange(prod);
-        setScanMsg({ ok: true, text: `${prod.name} adicionado à troca` });
-        return;
-      }
+    // não é item da venda: procura no catálogo (ativo ou inativo) e já põe na troca, ligando a troca se preciso
+    const prod = catalog?.find((p) => norm(p.barcode) === code || norm(p.sku) === code);
+    if (prod) {
+      if (!exchangeOn) setExchangeOn(true);
+      addExchange(prod);
+      setScanMsg({ ok: prod.is_active !== false, text: `${prod.name} adicionado à troca${inactiveNote(prod)}${exchangeOn ? "" : " — veja em \"2. Troca\""}` });
+      return;
     }
-    setScanMsg({ ok: false, text: `Código ${raw} não encontrado ${exchangeOn ? "nesta venda nem no catálogo" : "nesta venda"}` });
+    setScanMsg({ ok: false, text: catalog ? `Código ${raw} não encontrado nesta venda nem no catálogo` : `Código ${raw} não é de um item desta venda (carregando catálogo…)` });
   };
 
   useBarcodeScanner({
     onScan: handleScan,
-    searchFields: [{ id: "return-scan-input", getValue: () => scanCode, setValue: setScanCode }],
+    searchFields: [
+      { id: "return-scan-input", getValue: () => scanCode, setValue: setScanCode },
+      { id: "return-exchange-search", getValue: () => query, setValue: setQuery },
+    ],
   });
 
   const handleConfirm = async () => {
@@ -372,7 +385,7 @@ export default function OrderReturnModal({
         <div className="space-y-1">
           <Input id="return-scan-input" size="sm" value={scanCode} onChange={(e) => setScanCode(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleScan(scanCode); setScanCode(""); } }}
-            placeholder="Bipe o código de barras (ou digite e Enter) para marcar o item" iconLeft={<ScanBarcode size={13} />} />
+            placeholder="Bipe o código de barras: item devolvido (da venda) ou produto novo (vai para a troca)" iconLeft={<ScanBarcode size={13} />} />
           {scanMsg && <p className={cn("text-[11px] font-medium", scanMsg.ok ? "text-emerald-700" : "text-rose-600")}>{scanMsg.text}</p>}
         </div>
 
@@ -463,7 +476,16 @@ export default function OrderReturnModal({
 
           {exchangeOn && (
             <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-              <Input size="sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar produto que o cliente vai levar…" iconLeft={<Search size={13} />} />
+              <Input id="return-exchange-search" size="sm" value={query} onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  const q = fold(query);
+                  const one = results.find((p) => fold(p.barcode) === q || fold(p.sku) === q) ?? (results.length === 1 ? results[0] : null);
+                  if (one) { addExchange(one); setScanMsg({ ok: one.is_active !== false, text: `${one.name} adicionado à troca${inactiveNote(one)}` }); }
+                }}
+                placeholder="Bipe o código de barras ou busque por nome / SKU…" iconLeft={<ScanBarcode size={13} />} />
+              {scanMsg && <p className={cn("text-[11px] font-medium", scanMsg.ok ? "text-emerald-700" : "text-rose-600")}>{scanMsg.text}</p>}
               {query.trim() && (
                 <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200">
                   {!catalog && <p className="p-3 text-center text-[11px] text-slate-500">Carregando produtos…</p>}
@@ -471,8 +493,15 @@ export default function OrderReturnModal({
                   {results.map((p) => (
                     <button key={p.id} type="button" onClick={() => addExchange(p)}
                       className="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-slate-50">
-                      <span className="min-w-0 truncate text-xs text-slate-800">{p.name}</span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-slate-500">{money(Number(p.price || 0))} · est. {p.stock_quantity}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs text-slate-800">{p.name}</span>
+                        <span className="block truncate font-mono text-[10px] text-slate-400">{[p.barcode, p.sku].filter(Boolean).join(" · ") || "sem código"}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-slate-500">
+                        {p.is_active === false && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Inativo</span>}
+                        {p.track_stock !== false && Number(p.stock_quantity) <= 0 && <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">Sem estoque</span>}
+                        {money(Number(p.price || 0))} · est. {p.stock_quantity}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -485,7 +514,10 @@ export default function OrderReturnModal({
                 <div key={l.product.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-slate-800">{l.product.name}</p>
-                    <p className="text-[11px] text-slate-500">{money(Number(l.product.price || 0))} cada</p>
+                    <p className="text-[11px] text-slate-500">{money(Number(l.product.price || 0))} cada
+                      {l.product.is_active === false && <span className="ml-1.5 font-semibold text-amber-700">· produto inativo</span>}
+                      {l.product.track_stock !== false && l.quantity > Number(l.product.stock_quantity) && <span className="ml-1.5 font-semibold text-rose-600">· estoque insuficiente (disp. {l.product.stock_quantity})</span>}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white">
