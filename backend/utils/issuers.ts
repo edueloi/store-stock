@@ -56,6 +56,14 @@ export async function bumpNextNumber(db: Db, tenantId: number, issuerId: number 
   await db.tenantIssuer.update({ where: { id: issuer.id }, data: { snapshot: snap as any } });
 }
 
+/** Garante que a próxima numeração do CNPJ seja pelo menos `value` (nunca diminui). Usado ao pular números que a SEFAZ já tem (539). */
+export async function ensureNextNumberAtLeast(tenantId: number, issuerId: number | null | undefined, field: "nfce_next_number" | "nfse_next_number" | "nfe_next_number", value: number) {
+  const issuer = issuerId ? await prisma.tenantIssuer.findFirst({ where: { id: issuerId, tenant_id: tenantId } }) : null;
+  if (!issuer || issuer.is_active) { await prisma.tenant.updateMany({ where: { id: tenantId, [field]: { lt: value } }, data: { [field]: value } }); return; }
+  const snap = { ...BLANK_FISCAL, ...((issuer.snapshot as Record<string, unknown>) ?? {}) } as Record<string, unknown>;
+  if (Number(snap[field] ?? 1) < value) { snap[field] = value; await prisma.tenantIssuer.update({ where: { id: issuer.id }, data: { snapshot: snap as any } }); }
+}
+
 /** CNPJ da nota: o escolhido na hora (cabeçalho x-issuer-id); o ativo se a loja tem um só. Com vários e sem escolha: pergunta (needChoice). */
 /** CNPJs da loja (para o operador escolher por qual emitir). */
 export async function listIssuersForNote(tenantId: number): Promise<{ id: number; label: string; document: string }[]> {

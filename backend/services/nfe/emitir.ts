@@ -6,7 +6,7 @@ import type { Product } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { env } from "../../config/env";
 import { decryptSecret } from "../../utils/secretCrypto";
-import { fiscalTenant, withIssuerAddress } from "../../utils/issuers";
+import { ensureNextNumberAtLeast, fiscalTenant, withIssuerAddress } from "../../utils/issuers";
 import { emitToTenant } from "../realtime.service";
 import { buildCancelamentoXml } from "../nfce/eventoXml";
 import { loadPfx, assinarNfceAsync, assinarEventoAsync } from "../nfce/signer";
@@ -242,10 +242,24 @@ async function emitirNfeCore(orderId: number): Promise<void> {
     return null;
   }
   try {
-    const xMotivo = await attempt(false);
+    let xMotivo = await attempt(false);
+    let noGtin = false;
     if (xMotivo && isGtinPrefixRejection(xMotivo)) {
       console.warn(`[emitirNfe] retry sem GTIN — tenant=${tenant.id} order=${orderId}`);
-      await attempt(true);
+      noGtin = true;
+      xMotivo = await attempt(true);
+    }
+    // 539 = Duplicidade de NF-e: esse número/série já existe na SEFAZ (ex.: notas emitidas por outro sistema). A própria mensagem traz a chave da nota
+    // existente; pula para o número seguinte e tenta de novo (até 8 vezes), deixando a numeração do CNPJ já adiante.
+    for (let i = 0; i < 8 && xMotivo && /Duplicidade de NF-e/i.test(xMotivo); i++) {
+      const m = /chNFe:(d{44})/.exec(xMotivo);
+      const used = m ? Number(m[1].slice(25, 34)) : invoice.number;
+      const next = Math.max(used, invoice.number) + 1;
+      console.warn(`[emitirNfe] 539 no nº ${invoice.number} — pulando para ${next} — tenant=${tenant.id} order=${orderId}`);
+      await prisma.nfeInvoice.update({ where: { id: invoice.id }, data: { number: next, status: "processing" } });
+      invoice.number = next;
+      await ensureNextNumberAtLeast(tenant.id, invoice.issuer_id, "nfe_next_number", next + 1);
+      xMotivo = await attempt(noGtin);
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
