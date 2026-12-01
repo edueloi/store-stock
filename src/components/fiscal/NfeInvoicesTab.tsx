@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, FileCode, Loader2, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
 
-import { Alert, Button, Modal, ModalFooter, Textarea } from "../ui";
+import { Alert, Button, DatePicker, Input, Modal, ModalFooter, Select, Textarea } from "../ui";
 import { useToast } from "../ui/Toast";
 import { downloadAuthenticatedFile } from "../../lib/downloadFile";
 import { onRealtime } from "../../lib/realtime";
@@ -15,6 +15,12 @@ interface NfeRow {
   nature: string | null; recipient: { name?: string; document?: string } | null; created_at: string;
   order?: { customer_name: string | null; total_amount: string | number; order_label?: string | null } | null;
 }
+
+const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const CANCEL_WINDOW_H = 24; // a SEFAZ só aceita cancelar NF-e até 24 h depois da autorização
+/** Horas que ainda restam para cancelar (negativo = prazo vencido). */
+const cancelHoursLeft = (authorizedAt: string | null) => (authorizedAt ? CANCEL_WINDOW_H - (Date.now() - new Date(authorizedAt).getTime()) / 3_600_000 : 0);
+const fmtLeft = (h: number) => (h >= 1 ? `${Math.floor(h)} h` : `${Math.max(1, Math.floor(h * 60))} min`);
 
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const fmtMoney = (v: string | number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -44,6 +50,16 @@ export default function NfeInvoicesTab() {
   const [cancelRow, setCancelRow] = useState<NfeRow | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const presets = [
+    { label: "Hoje", from: localIso(new Date()), to: localIso(new Date()) },
+    { label: "7 dias", from: (() => { const d = new Date(); d.setDate(d.getDate() - 6); return localIso(d); })(), to: localIso(new Date()) },
+    { label: "Mês", from: localIso(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), to: localIso(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)) },
+    { label: "Tudo", from: "", to: "" },
+  ];
 
   const load = useCallback(async () => {
     try {
@@ -58,6 +74,18 @@ export default function NfeInvoicesTab() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => onRealtime("nfe:changed", () => { void load(); }), [load]);
+
+  const shown = rows.filter((row) => {
+    if (statusFilter === "processing" ? !(row.status === "pending" || row.status === "processing") : statusFilter === "rejected" ? !(row.status === "rejected" || row.status === "error") : statusFilter !== "all" && row.status !== statusFilter) return false;
+    const day = localIso(new Date(row.authorized_at ?? row.created_at));
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    const term = q.trim().toLowerCase().replace(/^#/, "");
+    if (!term) return true;
+    const docDigits = (row.recipient?.document ?? "").replace(/D/g, "");
+    return String(row.number) === term || String(row.order_id).includes(term) || String(row.order_id).padStart(6, "0").includes(term)
+      || (row.recipient?.name ?? row.order?.customer_name ?? "").toLowerCase().includes(term) || (docDigits !== "" && docDigits.includes(term.replace(/D/g, "")));
+  });
 
   const download = (url: string, name: string) => downloadAuthenticatedFile(url, name).catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível baixar."));
 
@@ -85,9 +113,25 @@ export default function NfeInvoicesTab() {
     <div className="space-y-3">
       {error && <Alert variant="error">{error}</Alert>}
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full min-w-0 sm:w-[240px]"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar nº, pedido, cliente ou CNPJ…" aria-label="Buscar NF-e" /></div>
+        <div className="w-full min-w-0 sm:w-[160px]"><Select aria-label="Filtrar por status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} options={[{ value: "all", label: "Todos os status" }, { value: "authorized", label: "Autorizadas" }, { value: "rejected", label: "Rejeitadas" }, { value: "processing", label: "Processando" }, { value: "cancelled", label: "Canceladas" }]} /></div>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-slate-500">De</span>
+          <div className="w-[150px] min-w-0"><DatePicker value={from || null} onChange={(v) => setFrom(v ?? "")} /></div>
+          <span className="text-[11px] font-medium text-slate-500">até</span>
+          <div className="w-[150px] min-w-0"><DatePicker value={to || null} onChange={(v) => setTo(v ?? "")} /></div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {presets.map((p) => (
+            <button key={p.label} type="button" onClick={() => { setFrom(p.from); setTo(p.to); }}
+              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${p.from === from && p.to === to ? "border-blue-200 bg-blue-50 text-blue-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>{p.label}</button>
+          ))}
+        </div>
+        <div className="ml-auto flex gap-2">
         <Button variant="primary" size="sm" onClick={() => setAvulsaOpen(true)} iconLeft={<Plus size={13} />}>Nova NF-e</Button>
         <Button variant="outline" size="sm" onClick={() => { setLoading(true); void load(); }} iconLeft={<RefreshCw size={13} />}>Atualizar</Button>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -101,7 +145,8 @@ export default function NfeInvoicesTab() {
           <tbody className="divide-y divide-slate-100">
             {loading && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-400"><Loader2 size={14} className="mr-1 inline animate-spin" /> Carregando…</td></tr>}
             {!loading && rows.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">Nenhuma NF-e emitida ainda.</td></tr>}
-            {rows.map((row) => (
+            {!loading && rows.length > 0 && shown.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">Nenhuma NF-e com esses filtros.</td></tr>}
+            {shown.map((row) => (
               <tr key={row.id} className="align-top">
                 <td className="px-3 py-3 font-mono">{row.number} <span className="text-slate-400">/ {row.series}</span>{row.environment !== "producao" && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600">Homologação</span>}</td>
                 <td className="px-3 py-3 font-mono text-blue-600">#{String(row.order_id).padStart(6, "0")}</td>
@@ -126,7 +171,12 @@ export default function NfeInvoicesTab() {
                     {(row.status === "rejected" || row.status === "error") && (
                       <Button variant="danger" size="xs" iconLeft={<RefreshCw size={11} />} onClick={() => setEmitOrderId(row.order_id)}>Reemitir</Button>
                     )}
-                    {row.status === "authorized" && <Button variant="outline" size="xs" onClick={() => { setCancelRow(row); setCancelReason(""); }}>Cancelar</Button>}
+                    {row.status === "authorized" && (() => {
+                      const left = cancelHoursLeft(row.authorized_at);
+                      return left > 0
+                        ? <Button variant="outline" size="xs" title={`Pode cancelar por mais ${fmtLeft(left)} (prazo da SEFAZ: 24 h)`} onClick={() => { setCancelRow(row); setCancelReason(""); }}>Cancelar · {fmtLeft(left)}</Button>
+                        : <Button variant="outline" size="xs" disabled title="Passou das 24 h: a SEFAZ não aceita mais o cancelamento por aqui. Fale com o contador (cancelamento extemporâneo).">Prazo de cancelar vencido</Button>;
+                    })()}
                     {row.status !== "authorized" && row.status !== "processing" && row.status !== "pending" && (
                       <Button variant="outline" size="xs" iconLeft={<Trash2 size={11} />} onClick={() => remove(row)}>Excluir</Button>
                     )}
@@ -155,7 +205,7 @@ export default function NfeInvoicesTab() {
         }
       >
         <Textarea label="Justificativa (mínimo 15 caracteres)" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} rows={3} />
-        <p className="mt-2 text-[11px] text-slate-500">O cancelamento só é aceito pela SEFAZ até 24 horas depois da autorização.</p>
+        <p className="mt-2 text-[11px] text-slate-500">O cancelamento só é aceito pela SEFAZ até 24 horas depois da autorização{cancelRow ? ` — ainda restam ${fmtLeft(Math.max(0, cancelHoursLeft(cancelRow.authorized_at)))}` : ""}.</p>
       </Modal>
     </div>
   );

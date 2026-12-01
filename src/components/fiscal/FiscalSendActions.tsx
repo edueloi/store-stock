@@ -49,6 +49,7 @@ export default function FiscalSendActions({ base, label, showWhatsapp = true, si
   }, [showWhatsapp]);
 
   const send = async (kind: "email" | "whatsapp", typed?: string) => {
+    if (kind === "whatsapp" && !waOn) { toast.error("O WhatsApp da loja não está conectado. Conecte em Configurações > WhatsApp para enviar."); return; }
     setSending(kind);
     try {
       const body = typed ? (kind === "email" ? { email: typed } : { number: whatsappDigits(typed) }) : {};
@@ -73,8 +74,8 @@ export default function FiscalSendActions({ base, label, showWhatsapp = true, si
   return (
     <>
       <Button variant="outline" size={size} onClick={() => send("email")} disabled={sending !== null} iconLeft={sending === "email" ? <Loader2 size={11} className="animate-spin" /> : <Mail size={11} />}>E-mail</Button>
-      {showWhatsapp && waOn && (
-        <Button variant="outline" size={size} onClick={() => send("whatsapp")} disabled={sending !== null} className="border-emerald-200 text-emerald-700 hover:bg-emerald-50" iconLeft={sending === "whatsapp" ? <Loader2 size={11} className="animate-spin" /> : <MessageCircle size={11} />}>WhatsApp</Button>
+      {showWhatsapp && (
+        <Button variant="outline" size={size} onClick={() => send("whatsapp")} disabled={sending !== null} title={waOn ? undefined : "WhatsApp da loja desconectado"} className={waOn ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50" : "border-slate-200 text-slate-400"} iconLeft={sending === "whatsapp" ? <Loader2 size={11} className="animate-spin" /> : <MessageCircle size={11} />}>WhatsApp</Button>
       )}
       <Modal
         open={!!ask}

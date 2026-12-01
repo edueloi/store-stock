@@ -62,12 +62,12 @@ interface Form {
   document: string; name: string; ie_indicator: "1" | "2" | "9"; ie: string; email: string; phone: string;
   street: string; number: string; complement: string; district: string; city: string; state: string; zip: string; city_code: string;
   freightMode: string; freightValue: string; carrierName: string; carrierDocument: string;
-  nature: string; additionalInfo: string; purchaseOrder: string; indPres: string; finalConsumer: boolean;
+  nature: string; additionalInfo: string; purchaseOrder: string; sendWhatsapp: boolean; sendEmail: boolean; indPres: string; finalConsumer: boolean;
 }
 
 const EMPTY: Form = {
   document: "", name: "", ie_indicator: "9", ie: "", email: "", phone: "", street: "", number: "", complement: "", district: "", city: "", state: "", zip: "", city_code: "",
-  freightMode: "9", freightValue: "", carrierName: "", carrierDocument: "", nature: "Venda de mercadoria", additionalInfo: "", purchaseOrder: "", indPres: "1", finalConsumer: true,
+  freightMode: "9", freightValue: "", carrierName: "", carrierDocument: "", nature: "Venda de mercadoria", additionalInfo: "", purchaseOrder: "", sendWhatsapp: false, sendEmail: false, indPres: "1", finalConsumer: true,
 };
 
 const FREIGHT_OPTIONS = [
@@ -78,6 +78,28 @@ const FREIGHT_OPTIONS = [
   { value: "3", label: "3 · Transporte próprio do remetente" },
   { value: "4", label: "4 · Transporte próprio do destinatário" },
 ];
+
+/** Depois de pedir a emissão, espera a SEFAZ autorizar (até ~2 min) e envia o DANFE ao cliente. Roda mesmo com o modal fechado (só não sobrevive a recarregar a página). */
+async function sendAfterAuthorized(orderId: number, opts: { whatsapp: string | null; email: string | null }, toast: { success: (m: string) => void; error: (m: string) => void }) {
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const r = await fetch(`/api/nfe/${orderId}`, { headers: authHeader() }).catch(() => null);
+    const inv = r && r.ok ? await r.json().catch(() => null) : null;
+    if (!inv) continue;
+    if (inv.status === "rejected" || inv.status === "error") { toast.error("A NF-e foi rejeitada, então não foi enviada ao cliente."); return; }
+    if (inv.status !== "authorized") continue;
+    if (opts.whatsapp) {
+      const w = await fetch(`/api/nfe/${orderId}/send-whatsapp`, { method: "POST", headers: jsonHeader(), body: JSON.stringify({ number: opts.whatsapp }) }).catch(() => null);
+      if (w && w.ok) toast.success("NF-e enviada ao cliente pelo WhatsApp."); else toast.error("NF-e autorizada, mas não consegui enviar pelo WhatsApp.");
+    }
+    if (opts.email) {
+      const m = await fetch(`/api/nfe/${orderId}/send-email`, { method: "POST", headers: jsonHeader(), body: JSON.stringify({ email: opts.email }) }).catch(() => null);
+      if (m && m.ok) toast.success("NF-e enviada ao cliente por e-mail."); else toast.error("NF-e autorizada, mas não consegui enviar por e-mail.");
+    }
+    return;
+  }
+  toast.error("A SEFAZ demorou a responder; envie a NF-e pela lista quando ela for autorizada.");
+}
 
 const fmtMoney = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -291,7 +313,13 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
       const res = await fetch(`/api/nfe/${orderId}/${preview.invoice ? "retry" : "emit"}`, { method: "POST", headers: jsonHeader(), body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data?.error || "Não foi possível emitir a NF-e."); return; }
-      toast.success("NF-e enviada à SEFAZ. O resultado aparece na lista em instantes.");
+      toast.success(form.sendWhatsapp || form.sendEmail ? "NF-e enviada à SEFAZ. Quando autorizar, ela é enviada ao cliente." : "NF-e enviada à SEFAZ. O resultado aparece na lista em instantes.");
+      if (form.sendWhatsapp || form.sendEmail) {
+        void sendAfterAuthorized(orderId, {
+          whatsapp: form.sendWhatsapp ? (digits(form.phone).startsWith("55") && digits(form.phone).length >= 12 ? digits(form.phone) : `55${digits(form.phone)}`) : null,
+          email: form.sendEmail ? form.email.trim() : null,
+        }, toast);
+      }
       onDone?.();
       onClose();
     } catch {
@@ -386,14 +414,16 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
                 <div className="sm:col-span-6"><CnpjStatusNotice loading={cnpj.loading} info={cnpj.info} error={cnpj.error} /></div>
                 {docKind === "none" && <p className="sm:col-span-6 text-[11px] text-slate-400">Com CNPJ, o nome e o endereço vêm sozinhos da Receita.</p>}
                 {docKind === "cpf" && <p className="sm:col-span-6 text-[11px] text-slate-500">Pessoa física: não precisa de inscrição estadual. A Receita não permite consultar CPF, então digite o nome ou escolha o cliente cadastrado.</p>}
-                {docKind === "cnpj" && <div className={form.ie_indicator === "1" ? "sm:col-span-3" : "sm:col-span-6"}>
+                {docKind === "cnpj" && <div className="sm:col-span-3">
                   <Select label="O comprador é contribuinte do ICMS?" value={form.ie_indicator} onChange={(e) => { const v = e.target.value as "1" | "2" | "9"; set("ie_indicator", v); set("finalConsumer", v === "9"); }}>
                     <option value="9">Não (pessoa física ou empresa sem inscrição estadual)</option>
                     <option value="1">Sim, tem inscrição estadual (informar a IE)</option>
                     <option value="2">Contribuinte isento de IE</option>
                   </Select>
                 </div>}
-                {docKind === "cnpj" && form.ie_indicator === "1" && <div className="sm:col-span-3"><Input label="Inscrição estadual (IE) *" value={form.ie} inputMode="numeric" autoComplete="off" onChange={(e) => set("ie", digits(e.target.value))} /></div>}
+                {docKind === "cnpj" && <div className="sm:col-span-3"><Input label={form.ie_indicator === "1" ? "Inscrição estadual (IE) *" : "Inscrição estadual (IE) — opcional"} value={form.ie} inputMode="numeric" autoComplete="off" disabled={form.ie_indicator === "2"}
+                  placeholder="Vem do cadastro do cliente; se tiver, digite"
+                  onChange={(e) => { const v = digits(e.target.value); setForm((f) => ({ ...f, ie: v, ie_indicator: v.length >= 2 && f.ie_indicator === "9" ? "1" : (!v && f.ie_indicator === "1" ? "9" : f.ie_indicator), finalConsumer: v.length >= 2 && f.ie_indicator === "9" ? false : (!v && f.ie_indicator === "1" ? true : f.finalConsumer) })); }} /></div>}
               </div>
             </section>
           )}
@@ -453,6 +483,11 @@ export default function NfeEmitModal({ orderId, onClose, onDone }: { orderId: nu
                   </div>
                 )}
                 <div className="sm:col-span-3"><Input label="E-mail (opcional)" value={form.email} autoComplete="off" onChange={(e) => set("email", e.target.value)} /></div>
+                <div className="sm:col-span-6 flex flex-wrap gap-x-5 gap-y-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                  <span className="font-semibold">Enviar ao cliente quando a nota for autorizada:</span>
+                  <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.sendWhatsapp} disabled={digits(form.phone).length < 10} onChange={(e) => set("sendWhatsapp", e.target.checked)} /> WhatsApp (DANFE) {digits(form.phone).length < 10 && <em className="text-slate-400">· informe o telefone</em>}</label>
+                  <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.sendEmail} disabled={!/^S+@S+.S+$/.test(form.email.trim())} onChange={(e) => set("sendEmail", e.target.checked)} /> E-mail (DANFE + XML) {!/^S+@S+.S+$/.test(form.email.trim()) && <em className="text-slate-400">· informe o e-mail</em>}</label>
+                </div>
                 <div className="sm:col-span-3"><Input label="Telefone (opcional)" value={form.phone} inputMode="tel" autoComplete="off" placeholder="(00) 00000-0000" onChange={(e) => set("phone", maskPhone(e.target.value))} /></div>
                 <div className="sm:col-span-3"><Select label="Frete" value={form.freightMode} onChange={(e) => set("freightMode", e.target.value)} options={FREIGHT_OPTIONS} /></div>
                 <div className="sm:col-span-3"><Input label="Valor do frete (R$)" value={form.freightValue} inputMode="decimal" disabled={form.freightMode === "9"} onChange={(e) => set("freightValue", e.target.value)} placeholder="0,00" /></div>
