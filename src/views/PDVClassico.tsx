@@ -79,6 +79,14 @@ interface Completed {
   nfce?: string;
 }
 
+// Máscara de moeda ao digitar: só dígitos viram centavos ("1234" → "12,34", "123456" → "1.234,56").
+const maskMoney = (raw: string) => {
+  const d = raw.replace(/\D/g, "").replace(/^0+/, "");
+  if (!d) return "";
+  const cents = d.padStart(3, "0");
+  const int = cents.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${int},${cents.slice(-2)}`;
+};
 const money = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (v: string) => {
   let t = String(v).trim();
@@ -241,6 +249,7 @@ function ClassicPDV() {
   const [lookup, setLookup] = useState("");
   const [editingItem, setEditingItem] = useState<CartItem | null>(null);
   const [editQty, setEditQty] = useState("1");
+  const [editPrice, setEditPrice] = useState("0");
 
   const codeRef = useRef<HTMLInputElement>(null);
   const payRef = useRef<HTMLInputElement>(null);
@@ -1158,7 +1167,7 @@ function ClassicPDV() {
                         <td className="hidden px-2 text-right font-mono sm:table-cell">{money(i.price)}</td>
                         <td className="px-2 text-right font-mono font-semibold">{money(i.price * i.quantity)}</td>
                         <td className="px-2 text-right">
-                          <button title="Alterar quantidade" className="mr-2 text-[#4b5563]" onClick={(e) => { e.stopPropagation(); setEditingItem(i); setEditQty(String(i.quantity)); setModal("qty"); }}>✎</button>
+                          <button title="Alterar quantidade ou preço" className="mr-2 text-[#4b5563]" onClick={(e) => { e.stopPropagation(); setEditingItem(i); setEditQty(String(i.quantity)); setEditPrice(money(i.price)); setModal("qty"); }}>✎</button>
                           <button title="Remover" className="text-rose-600" onClick={(e) => { e.stopPropagation(); setCart((prev) => prev.filter((x) => x.cartItemId !== i.cartItemId)); }}>✕</button>
                         </td>
                       </tr>
@@ -1206,7 +1215,7 @@ function ClassicPDV() {
                   <label className={labelCls}>Valor recebido</label>
                   <input
                     ref={payRef} className={cn(inputCls, "text-right font-mono text-[15px] font-semibold")} value={payAmount} inputMode="decimal" placeholder="0,00"
-                    onChange={(e) => setPayAmount(e.target.value)} onFocus={(e) => e.target.select()}
+                    onChange={(e) => setPayAmount(maskMoney(e.target.value))} onFocus={(e) => e.target.select()}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (remaining <= 0.004 && payments.length > 0) void finishSale(); else addPayment(); } }}
                   />
                 </div>
@@ -1652,7 +1661,7 @@ function ClassicPDV() {
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-slate-500">Valor unitário (R$)</label>
-                <input className={cn(inputCls, "text-center font-mono font-semibold")} inputMode="decimal" value={avulsoPrice} onChange={(e) => setAvulsoPrice(e.target.value)} placeholder="0,00" />
+                <input className={cn(inputCls, "text-center font-mono font-semibold")} inputMode="decimal" value={avulsoPrice} onChange={(e) => setAvulsoPrice(maskMoney(e.target.value))} placeholder="0,00" />
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-slate-500">Quantidade</label>
@@ -1668,24 +1677,42 @@ function ClassicPDV() {
         </Overlay>
       )}
 
-      {modal === "qty" && editingItem && (
-        <Overlay title="Alterar quantidade" onClose={() => setModal(null)} width={340} hint="Enter confirma · Esc cancela">
-          <p className="mb-2 truncate text-[12px] font-medium text-slate-700">{editingItem.name}</p>
-          <input
-            className={cn(inputCls, "text-center font-mono text-[16px] font-semibold")} autoFocus value={editQty} inputMode="decimal" onFocus={(e) => e.target.select()}
-            onChange={(e) => setEditQty(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              const q = num(editQty);
-              if (!(q > 0)) { flash("Quantidade inválida."); return; }
-              const tracked = editingItem.track_stock !== false && !sellWithoutStock && !(editingItem.skus?.length) && !(editingItem.variations?.length);
-              if (tracked && q > editingItem.stock_quantity) { flash(`Estoque insuficiente (disponível: ${editingItem.stock_quantity}).`); return; }
-              setCart((prev) => prev.map((x) => x.cartItemId === editingItem.cartItemId ? { ...x, quantity: q } : x));
-              setModal(null);
-            }}
-          />
-        </Overlay>
-      )}
+      {modal === "qty" && editingItem && (() => {
+        const confirmEdit = () => {
+          const q = num(editQty);
+          const pr = num(editPrice);
+          if (!(q > 0)) { flash("Quantidade inválida."); return; }
+          if (!(pr >= 0)) { flash("Preço inválido."); return; }
+          const tracked = editingItem.track_stock !== false && !sellWithoutStock && !(editingItem.skus?.length) && !(editingItem.variations?.length);
+          if (tracked && q > editingItem.stock_quantity) { flash(`Estoque insuficiente (disponível: ${editingItem.stock_quantity}).`); return; }
+          setCart((prev) => prev.map((x) => x.cartItemId === editingItem.cartItemId ? { ...x, quantity: q, price: pr } : x));
+          setModal(null);
+        };
+        const onEnter = (e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); confirmEdit(); } };
+        return (
+          <Overlay title="Alterar item" onClose={() => setModal(null)} width={340} hint="Enter confirma · Tab troca de campo · Esc cancela">
+            <p className="mb-2 truncate text-[12px] font-medium text-slate-700">{editingItem.name}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={labelCls}>Qtde.</label>
+                <input
+                  className={cn(inputCls, "text-center font-mono text-[16px] font-semibold")} autoFocus value={editQty} inputMode="decimal" onFocus={(e) => e.target.select()}
+                  onChange={(e) => setEditQty(e.target.value)} onKeyDown={onEnter}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Preço unitário (R$)</label>
+                <input
+                  className={cn(inputCls, "text-center font-mono text-[16px] font-semibold")} value={editPrice} inputMode="numeric" onFocus={(e) => e.target.select()}
+                  onChange={(e) => setEditPrice(maskMoney(e.target.value))} onKeyDown={onEnter}
+                />
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">O preço vale só para esta venda; o cadastro do produto não muda.</p>
+            <button onClick={confirmEdit} className={cn(btn("blue"), "mt-3 w-full")}>Confirmar (Enter)</button>
+          </Overlay>
+        );
+      })()}
 
       {modal === "confirmCancel" && (
         <Overlay title="Cancelar venda?" onClose={() => setModal(null)} width={360} hint="Enter cancela a venda · Esc volta">
