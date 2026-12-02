@@ -2683,7 +2683,21 @@ export default function PDV() {
                       </div>
                       )}
                       <div className="flex flex-col items-end leading-tight min-w-0">
-                        <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">R$ {item.price.toFixed(2)} × {item.quantity}</span>
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                          {item.fraction ? <>R$ {item.price.toFixed(2)} × {item.quantity}</> : (
+                            <>
+                              <input
+                                type="number" min={0} step="0.01" value={item.price}
+                                onChange={(e) => updateItemPrice(item.cartItemId, parseFloat(e.target.value) || 0)}
+                                onFocus={(e) => e.target.select()}
+                                title="Clique para mudar o preço desta venda (não altera o cadastro do produto)"
+                                aria-label="Preço unitário"
+                                className="w-16 text-right text-[11px] font-mono text-slate-600 bg-transparent border-b border-dashed border-slate-300 focus:border-blue-500 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                              />
+                              <span>× {item.quantity}</span>
+                            </>
+                          )}
+                        </span>
                         <span className="text-sm font-mono font-semibold text-slate-800 whitespace-nowrap">R$ {(item.price * item.quantity).toFixed(2)}</span>
                       </div>
                     </div>
