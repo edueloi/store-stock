@@ -219,6 +219,7 @@ export default function PDV() {
   const [openHeldSalesCount, setOpenHeldSalesCount] = useState(0);
   const [activeHeldSaleId, setActiveHeldSaleId] = useState<number | null>(null);
   const [holdingSale, setHoldingSale] = useState(false);
+  const [creatingQuote, setCreatingQuote] = useState(false);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [addProductSearch, setAddProductSearch] = useState("");
   const [morePaymentMenuFor, setMorePaymentMenuFor] = useState<string | null>(null);
@@ -1184,6 +1185,47 @@ export default function PDV() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Orçamento direto do carrinho (não gera venda, não baixa estoque): cliente cadastrado é opcional.
+  const createQuoteFromCart = async () => {
+    if (creatingQuote || (cart.length === 0 && cartServices.length === 0)) return;
+    setCreatingQuote(true);
+    try {
+      const qty = (i: CartItem) => (i.fraction ? 1 : Math.max(1, Math.round(i.quantity)));
+      const res = await fetch("/api/quotes", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_id: selectedCustomerId ?? undefined,
+          customer_name: customerName || undefined,
+          items: cart.map((i) => ({
+            product_id: i.isAvulso ? undefined : i.id,
+            name: i.name + (i.variationLabel ? ` - ${i.variationLabel}` : ""),
+            quantity: qty(i),
+            unit_price: i.price,
+            total: i.price * qty(i),
+            dimensions_label: i.dimensionsLabel ?? null,
+            selected_options: i.selectedOptions ?? null,
+          })),
+          services: cartServices.map((sv) => ({
+            id: sv.id, name: sv.name, price: sv.price, quantity: sv.quantity ?? 1,
+            dimensions_label: sv.dimensionsLabel ?? null,
+          })),
+          discount_type: discountMode === "%" ? "percent" : "fixed",
+          discount_value: Number(discount) || 0,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Falha ao criar orçamento");
+      setCart([]); setCartServices([]); setDiscount(""); setSurcharge("");
+      setSelectedCustomerId(null); setCustomerName("");
+      window.location.assign(`/admin/orcamentos/${data.id}`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Erro ao criar o orçamento.");
+    } finally {
+      setCreatingQuote(false);
+    }
+  };
 
   const holdSale = async () => {
     if (holdingSale || (cart.length === 0 && cartServices.length === 0)) return;
@@ -2768,6 +2810,13 @@ export default function PDV() {
                   title="Segurar Venda" aria-label="Segurar Venda" iconLeft={<Clock size={14} />}
                   className="h-11 shrink-0 border-amber-200 text-amber-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700">
                   <span className="hidden sm:inline">Segurar</span>
+                </Button>
+              )}
+              {(cart.length > 0 || cartServices.length > 0) && (
+                <Button variant="outline" size="lg" onClick={createQuoteFromCart} disabled={creatingQuote} loading={creatingQuote}
+                  title="Criar orçamento (não gera venda)" aria-label="Criar orçamento" iconLeft={<FileText size={14} />}
+                  className="h-11 shrink-0 border-violet-200 text-violet-600 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700">
+                  <span className="hidden sm:inline">Orçamento</span>
                 </Button>
               )}
               {(cart.length > 0 || cartServices.length > 0) && (gatewayState.asaas || gatewayState.mercadopago) && (
