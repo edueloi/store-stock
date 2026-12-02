@@ -687,7 +687,15 @@ export default function ProductForm({
                         value={editingProduct?.cost_price || ""}
                         onChange={e => setEditingProduct(prev => ({ ...prev!, cost_price: Number(e.target.value) }))} />
                       <Input label="Lucro Estimado (%)" type="number" step="1" min="0" placeholder="Ex: 60" className="font-mono"
-                        value={profitMarginInput}
+                        value={(() => {
+                          // Digitou a margem: mostra o que digitou. Senão, calcula a margem a partir do
+                          // custo e do preço de venda (vale p/ preço digitado e produtos já cadastrados).
+                          if (profitMarginInput !== "") return profitMarginInput;
+                          const c = Number(editingProduct?.cost_price || 0);
+                          const p = Number(editingProduct?.price || 0);
+                          return c > 0 && p > 0 ? String(Math.round(((p / c - 1) * 100) * 10) / 10) : "";
+                        })()}
+                        hint="Preencha o % ou o Preço Venda: o outro é calculado sozinho."
                         onChange={e => {
                           const v = e.target.value;
                           setProfitMarginInput(v);
