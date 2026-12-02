@@ -93,6 +93,8 @@ interface WorkspaceState {
   fallback_phone: string;
   finance_alerts_phone: string;
   finance_alerts_enabled: boolean;
+  daily_report_phone: string;
+  daily_report_enabled: boolean;
   settings: WorkspaceSettings;
   menus: MenuOption[];
   templates: WorkspaceTemplates;
@@ -288,6 +290,7 @@ export default function WhatsApp() {
   const [saving, setSaving] = useState(false);
   const [pinging, setPinging] = useState(false);
   const [sendingFinanceAlerts, setSendingFinanceAlerts] = useState(false);
+  const [sendingDailyReport, setSendingDailyReport] = useState(false);
   const [automatedLogs, setAutomatedLogs] = useState<AutomatedMessageLog[]>([]);
   const [loadingAutomatedLogs, setLoadingAutomatedLogs] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus | null>(null);
@@ -565,6 +568,21 @@ export default function WhatsApp() {
     } catch (error) {
       setWorkspace({ ...workspace, settings: workspace.settings });
       toast.error(error instanceof Error ? error.message : "Falha ao salvar o modo inteligente.");
+    }
+  };
+
+  const handleSendDailyReportNow = async () => {
+    setSendingDailyReport(true);
+    try {
+      const response = await fetch("/api/whatsapp/send-daily-report", { method: "POST", headers: authHeaders() });
+      const data = await response.json();
+      if (!response.ok) { toast.error(data.error || "Falha ao enviar o resumo do dia."); return; }
+      if (data.sent) toast.success("Resumo de vendas do dia enviado!");
+      else toast.error(data.reason || "Não foi possível enviar.");
+    } catch {
+      toast.error("Erro de conexão ao enviar o resumo do dia.");
+    } finally {
+      setSendingDailyReport(false);
     }
   };
 
@@ -1185,6 +1203,36 @@ export default function WhatsApp() {
             </p>
             <Button variant="outline" size="md" onClick={handleSendFinanceAlertsNow} disabled={sendingFinanceAlerts}>
               {sendingFinanceAlerts ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+              Enviar Agora
+            </Button>
+          </div>
+        </PanelCard>
+
+        <PanelCard
+          title="Vendas do Dia (ao fechar o caixa)"
+          description="Assim que o caixa é fechado, manda por WhatsApp o total vendido no dia — ideal para o sócio acompanhar"
+          icon={BadgeAlert}
+        >
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div>
+                <Input label="Número ou grupo que recebe" value={workspace.daily_report_phone ?? ""} onChange={(e) => handleWorkspaceField("daily_report_phone", e.target.value)} placeholder="5511999999999 ou ID do grupo (…@g.us)" />
+              </div>
+              <div>
+                <Label>Enviar ao fechar o caixa</Label>
+                <div className="w-full h-11 rounded-lg border border-slate-200 bg-slate-50 px-4 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-slate-700">
+                    {workspace.daily_report_enabled ? "Ativo" : "Desativado"}
+                  </span>
+                  <Switch checked={!!workspace.daily_report_enabled} onClick={() => handleWorkspaceField("daily_report_enabled", !workspace.daily_report_enabled)} />
+                </div>
+              </div>
+            </div>
+            <p className="text-xs text-slate-400">
+              A mensagem leva só o valor total e a quantidade de vendas do dia (todos os caixas). Para mandar a um grupo, informe o ID do grupo. Salve antes de testar.
+            </p>
+            <Button variant="outline" size="md" onClick={handleSendDailyReportNow} disabled={sendingDailyReport}>
+              {sendingDailyReport ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
               Enviar Agora
             </Button>
           </div>

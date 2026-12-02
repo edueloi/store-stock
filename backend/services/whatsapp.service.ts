@@ -577,6 +577,8 @@ async function getWorkspacePayload(tenantId: number) {
     fallback_phone: workspace.fallback_phone ?? tenant.whatsapp ?? "",
     finance_alerts_phone: workspace.finance_alerts_phone ?? "",
     finance_alerts_enabled: workspace.finance_alerts_enabled,
+    daily_report_phone: workspace.daily_report_phone ?? "",
+    daily_report_enabled: workspace.daily_report_enabled,
     settings: {
       ...privateSettings,
       // A chave nunca volta para o navegador. O painel recebe só a indicação de
@@ -792,6 +794,8 @@ export async function updateWhatsappWorkspace(
     fallback_phone: string;
     finance_alerts_phone: string;
     finance_alerts_enabled: boolean;
+    daily_report_phone: string;
+    daily_report_enabled: boolean;
     settings: Partial<WhatsappWorkspaceSettings>;
     menus: WhatsappMenuOption[];
     templates: Partial<WhatsappTemplates>;
@@ -850,6 +854,14 @@ export async function updateWhatsappWorkspace(
         payload.finance_alerts_enabled === undefined
           ? workspace.finance_alerts_enabled
           : Boolean(payload.finance_alerts_enabled),
+      daily_report_phone:
+        payload.daily_report_phone === undefined
+          ? workspace.daily_report_phone
+          : payload.daily_report_phone.trim(),
+      daily_report_enabled:
+        payload.daily_report_enabled === undefined
+          ? workspace.daily_report_enabled
+          : Boolean(payload.daily_report_enabled),
       settings: asJson(nextSettings),
       menus: payload.menus ? asJson(parseMenus(payload.menus)) : asJson(currentMenus),
       templates: payload.templates
@@ -3216,6 +3228,47 @@ export async function sendFinanceAlertsNow(tenantId: number) {
         error: err instanceof Error ? err.message : String(err),
       },
     });
+    throw err;
+  }
+}
+
+// Resumo de vendas do dia (só o valor), disparado ao fechar o caixa — pra sócio/dono acompanharem.
+// "Dia" = dia civil de Brasília (UTC-3) do momento do fechamento; conta vendas concluídas de todos os caixas.
+export async function sendDailySalesReport(tenantId: number, reference = new Date(), opts: { force?: boolean } = {}) {
+  const workspace = await ensureWorkspace(tenantId);
+  if (!workspace.daily_report_phone || (!workspace.daily_report_enabled && !opts.force)) return { sent: false };
+
+  const BR = 3 * 60 * 60 * 1000;
+  const local = new Date(reference.getTime() - BR);
+  const dayStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + BR);
+  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+  const agg = await prisma.order.aggregate({
+    where: { tenant_id: tenantId, status: "completed", created_at: { gte: dayStart, lt: dayEnd } },
+    _sum: { total_amount: true },
+    _count: true,
+  });
+  const total = Number(agg._sum.total_amount ?? 0);
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+  const dateLabel = local.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  const text = [
+    `📊 *Vendas do dia — ${tenant?.name ?? "Loja"}*`,
+    `📅 ${dateLabel}`,
+    "",
+    `💰 *${formatMoney(total)}*`,
+    `🧾 ${agg._count} venda${agg._count === 1 ? "" : "s"}`,
+  ].join("\n");
+
+  try {
+    await sendTextMessage(workspace.id, workspace.daily_report_phone, text);
+    await prisma.automatedMessageLog.create({
+      data: { tenant_id: tenantId, kind: "daily_sales_whatsapp", channel: "whatsapp", recipient: workspace.daily_report_phone, status: "sent", summary: `${dateLabel}: ${formatMoney(total)} (${agg._count} vendas)` },
+    });
+    return { sent: true };
+  } catch (err) {
+    await prisma.automatedMessageLog.create({
+      data: { tenant_id: tenantId, kind: "daily_sales_whatsapp", channel: "whatsapp", recipient: workspace.daily_report_phone, status: "failed", error: err instanceof Error ? err.message : String(err) },
+    }).catch(() => {});
     throw err;
   }
 }

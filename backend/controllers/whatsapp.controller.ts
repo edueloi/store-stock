@@ -20,6 +20,7 @@ import {
   startWhatsappConversation,
   sendWhatsappTestMenu,
   sendFinanceAlertsNow,
+  sendDailySalesReport,
   testWhatsappAi,
   transferWhatsappConversation,
   updateWhatsappAgent,
@@ -218,6 +219,20 @@ export async function sendFinanceAlertsHandler(req: Request, res: Response) {
   try {
     const result = await sendFinanceAlertsNow(tenantId);
     res.json(result);
+  } catch (error) {
+    res.status(400).json({ error: getErrorMessage(error) });
+  }
+}
+
+export async function sendDailyReportHandler(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
+  if (!tenantId) {
+    res.sendStatus(403);
+    return;
+  }
+  try {
+    const result = await sendDailySalesReport(tenantId, new Date(), { force: true });
+    res.json(result.sent ? result : { sent: false, reason: "Informe o número ou grupo e salve antes de enviar." });
   } catch (error) {
     res.status(400).json({ error: getErrorMessage(error) });
   }

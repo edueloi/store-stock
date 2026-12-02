@@ -6,6 +6,7 @@ import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
 import { parsePaymentMethod, reconcileSegmentsToTotal } from "../utils/payment-method";
 import { emitToTenant } from "../services/realtime.service";
+import { sendDailySalesReport } from "../services/whatsapp.service";
 
 function getTenantId(req: Request) {
   return (req as AuthenticatedRequest).user.tenantId;
@@ -334,6 +335,8 @@ export async function closeCashSession(req: Request, res: Response) {
     });
 
     emitToTenant(tenantId, "cash-session:changed", { cashSessionId: updated.id });
+    // Resumo de vendas do dia por WhatsApp (se a loja ligou) — nunca atrapalha o fechamento.
+    sendDailySalesReport(tenantId).catch((e) => console.error("[dailySalesReport]", e instanceof Error ? e.message : e));
     res.json({ session: updated });
   } catch (err) {
     console.error("[closeCashSession] error:", err);

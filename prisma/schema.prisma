@@ -2156,6 +2156,9 @@ model WhatsappWorkspace {
   // dono da loja, diferente do fallback_phone técnico do provider.
   finance_alerts_phone   String?
   finance_alerts_enabled Boolean  @default(false)
+  // Resumo de vendas do dia: disparado ao fechar o caixa para este número ou ID de grupo (…@g.us).
+  daily_report_phone     String?
+  daily_report_enabled   Boolean  @default(false)
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
 

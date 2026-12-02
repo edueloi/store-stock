@@ -22,6 +22,7 @@ import {
   sendWhatsappDocumentHandler,
   sendWhatsappMenuTest,
   sendFinanceAlertsHandler,
+  sendDailyReportHandler,
   startWhatsappConversationHandler,
   updateWhatsappAgentHandler,
   updateWhatsappSectorHandler,
@@ -47,6 +48,7 @@ router.post("/disconnect", disconnectWhatsappHandler);
 router.post("/test-menu", sendWhatsappMenuTest);
 router.post("/send-document", sendWhatsappDocumentHandler);
 router.post("/send-finance-alerts", sendFinanceAlertsHandler);
+router.post("/send-daily-report", sendDailyReportHandler);
 
 router.post("/agents", createWhatsappAgentHandler);
 router.patch("/agents/:id", updateWhatsappAgentHandler);
