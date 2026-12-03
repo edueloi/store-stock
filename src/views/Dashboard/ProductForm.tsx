@@ -686,7 +686,7 @@ export default function ProductForm({
                       <Input label="Custo Un. (R$)" type="number" step="0.01" min="0" className="font-mono"
                         value={editingProduct?.cost_price || ""}
                         onChange={e => setEditingProduct(prev => ({ ...prev!, cost_price: Number(e.target.value) }))} />
-                      <Input label="Lucro Estimado (%)" type="number" step="1" min="0" placeholder="Ex: 60" className="font-mono"
+                      <Input label="Lucro Estimado (%)" type="number" step="any" min="0" placeholder="Ex: 60" className="font-mono"
                         value={(() => {
                           // Digitou a margem: mostra o que digitou. Senão, calcula a margem a partir do
                           // custo e do preço de venda (vale p/ preço digitado e produtos já cadastrados).
