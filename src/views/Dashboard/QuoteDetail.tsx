@@ -940,9 +940,9 @@ export default function QuoteDetail() {
   const filteredProducts = products.filter((p) => {
     const query = productSearch.trim().toLowerCase();
     if (!query) return true;
-    return p.name.toLowerCase().includes(query)
-      || (p.sku ?? "").toLowerCase().includes(query)
-      || (p.barcode ?? "").toLowerCase().includes(query);
+    // Várias palavras em qualquer ordem ("kit f4 6,00 1,20"): todas precisam aparecer no nome/SKU/código.
+    const hay = `${p.name} ${p.sku ?? ""} ${p.barcode ?? ""}`.toLowerCase();
+    return query.split(/\s+/).every((t) => hay.includes(t));
   });
 
   useEffect(() => {
@@ -1243,11 +1243,11 @@ export default function QuoteDetail() {
                         aria-label="Buscar produto"
                       />
                       {productSearch && (
-                        <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                        <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white">
                           {filteredProducts.length === 0 ? (
                             <p className="px-3 py-2 text-xs text-slate-500">Nenhum produto encontrado</p>
                           ) : (
-                            filteredProducts.slice(0, 10).map((p) => (
+                            filteredProducts.slice(0, 200).map((p) => (
                               <button key={p.id} type="button" onClick={() => addProduct(p)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-slate-50">
                                 <div className="min-w-0">
                                   <span className="font-medium text-slate-800">{p.name}</span>

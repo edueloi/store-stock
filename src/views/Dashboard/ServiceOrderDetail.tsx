@@ -863,10 +863,12 @@ export default function ServiceOrderDetail() {
   };
 
   // Produto sob encomenda (sem controle de estoque) sempre pode entrar na OS.
-  const canAddToOrder = (p: Product) => p.track_stock === false || p.stock_quantity > 0 || (!!p.sale_unit && p.sale_unit !== "unidade");
+  // Loja com "vender sem controle de estoque" ligado (Configurações) vê todo o catálogo, com ou sem saldo.
+  const sellWithoutStock = !!(tenantRaw as { sell_without_stock_control?: boolean } | null)?.sell_without_stock_control;
+  const canAddToOrder = (p: Product) => sellWithoutStock || p.track_stock === false || p.stock_quantity > 0 || (!!p.sale_unit && p.sale_unit !== "unidade");
 
   const filteredParts = products.filter(
-    (p) => partSearch && p.name.toLowerCase().includes(partSearch.toLowerCase()) &&
+    (p) => partSearch && partSearch.toLowerCase().split(/\s+/).filter(Boolean).every((t) => `${p.name} ${p.sku ?? ""} ${p.barcode ?? ""}`.toLowerCase().includes(t)) &&
       canAddToOrder(p)
   );
 
@@ -2061,7 +2063,7 @@ export default function ServiceOrderDetail() {
                       : `Sob encomenda · custo ${fmt(Number(p.cost_price ?? 0))}`,
                 });
                 // Só lista quando o usuário digita; o item já escolhido continua nas opções.
-                const found = partSearch.trim().length >= 2 ? filteredParts.slice(0, 50) : [];
+                const found = partSearch.trim().length >= 2 ? filteredParts.slice(0, 200) : [];
                 if (partSelectedProduct && !found.some((p) => p.id === partSelectedProduct.id)) found.unshift(partSelectedProduct);
                 return found.map(toOption);
               })()}
