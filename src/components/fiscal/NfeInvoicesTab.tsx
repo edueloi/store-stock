@@ -51,6 +51,8 @@ export default function NfeInvoicesTab() {
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [q, setQ] = useState("");
+  const [selected, setSelected] = useState<Set<number>>(new Set()); // order_id das notas marcadas
+  const [zipping, setZipping] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -86,6 +88,19 @@ export default function NfeInvoicesTab() {
     return String(row.number) === term || String(row.order_id).includes(term) || String(row.order_id).padStart(6, "0").includes(term)
       || (row.recipient?.name ?? row.order?.customer_name ?? "").toLowerCase().includes(term) || (docDigits !== "" && docDigits.includes(term.replace(/D/g, "")));
   });
+
+  // Só nota autorizada/cancelada tem XML; "selecionar todas" vale para o que está filtrado na tela.
+  const downloadable = shown.filter((r) => r.status === "authorized" || r.status === "cancelled");
+  const allMarked = downloadable.length > 0 && downloadable.every((r) => selected.has(r.order_id));
+  const toggleAll = () => setSelected(allMarked ? new Set() : new Set(downloadable.map((r) => r.order_id)));
+  const toggleOne = (id: number) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const downloadZip = async () => {
+    if (selected.size === 0) return;
+    setZipping(true);
+    try { await downloadAuthenticatedFile(`/api/nfe/xml-batch?ids=${[...selected].join(",")}`, `nfe-xml-${localIso(new Date())}.zip`); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível baixar o lote."); }
+    finally { setZipping(false); }
+  };
 
   const download = (url: string, name: string) => downloadAuthenticatedFile(url, name).catch((e) => toast.error(e instanceof Error ? e.message : "Não foi possível baixar."));
 
@@ -129,25 +144,38 @@ export default function NfeInvoicesTab() {
           ))}
         </div>
         <div className="ml-auto flex gap-2">
+        {selected.size > 0 && (
+          <Button variant="success" size="sm" onClick={downloadZip} disabled={zipping} iconLeft={zipping ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}>
+            Baixar XML ({selected.size}) em ZIP
+          </Button>
+        )}
         <Button variant="primary" size="sm" onClick={() => setAvulsaOpen(true)} iconLeft={<Plus size={13} />}>Nova NF-e</Button>
         <Button variant="outline" size="sm" onClick={() => { setLoading(true); void load(); }} iconLeft={<RefreshCw size={13} />}>Atualizar</Button>
         </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[860px] text-left text-xs">
+        <table className="w-full min-w-[900px] text-left text-xs">
           <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             <tr>
+              <th className="w-8 px-3 py-2.5">
+                <input type="checkbox" aria-label="Selecionar todas as notas" title="Selecionar todas (com XML) do filtro atual" checked={allMarked} disabled={downloadable.length === 0} onChange={toggleAll} className="h-3.5 w-3.5 cursor-pointer accent-blue-600" />
+              </th>
               <th className="px-3 py-2.5">Nº / Série</th><th className="px-3 py-2.5">Pedido</th><th className="px-3 py-2.5">Destinatário</th>
               <th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5 text-right">Valor</th><th className="px-3 py-2.5">Emitida em</th><th className="px-3 py-2.5 text-right">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {loading && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-400"><Loader2 size={14} className="mr-1 inline animate-spin" /> Carregando…</td></tr>}
-            {!loading && rows.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">Nenhuma NF-e emitida ainda.</td></tr>}
-            {!loading && rows.length > 0 && shown.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">Nenhuma NF-e com esses filtros.</td></tr>}
+            {loading && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-400"><Loader2 size={14} className="mr-1 inline animate-spin" /> Carregando…</td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-slate-400">Nenhuma NF-e emitida ainda.</td></tr>}
+            {!loading && rows.length > 0 && shown.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-slate-400">Nenhuma NF-e com esses filtros.</td></tr>}
             {shown.map((row) => (
               <tr key={row.id} className="align-top">
+                <td className="px-3 py-3">
+                  {(row.status === "authorized" || row.status === "cancelled") && (
+                    <input type="checkbox" aria-label={`Selecionar NF-e ${row.number}`} checked={selected.has(row.order_id)} onChange={() => toggleOne(row.order_id)} className="h-3.5 w-3.5 cursor-pointer accent-blue-600" />
+                  )}
+                </td>
                 <td className="px-3 py-3 font-mono">{row.number} <span className="text-slate-400">/ {row.series}</span>{row.environment !== "producao" && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600">Homologação</span>}</td>
                 <td className="px-3 py-3 font-mono text-blue-600">#{String(row.order_id).padStart(6, "0")}</td>
                 <td className="px-3 py-3"><p className="max-w-[240px] truncate font-medium text-slate-800">{row.recipient?.name || row.order?.customer_name || "—"}</p><p className="font-mono text-[10px] text-slate-400">{fmtDoc(row.recipient?.document)}</p></td>

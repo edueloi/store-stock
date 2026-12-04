@@ -1,4 +1,5 @@
 import fs from "fs";
+import archiver from "archiver";
 import type { Request, Response } from "express";
 
 import { prisma } from "../config/prisma";
@@ -379,6 +380,30 @@ export async function downloadNfeXml(req: Request, res: Response) {
     fs.createReadStream(invoice.xml_path).pipe(res);
   } catch {
     res.status(500).json({ error: "Falha ao baixar o XML" });
+  }
+}
+
+/** Baixa os XMLs de várias NF-e (autorizadas/canceladas) num único .zip — ?ids=pedido1,pedido2,… */
+export async function downloadNfeXmlBatch(req: Request, res: Response) {
+  try {
+    const tenantId = getTenantId(req);
+    const orderIds = String(req.query.ids ?? "").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+    if (orderIds.length === 0) { res.status(422).json({ error: "Selecione ao menos uma nota." }); return; }
+    const invoices = await prisma.nfeInvoice.findMany({
+      where: { order_id: { in: orderIds }, tenant_id: tenantId, status: { in: ["authorized", "cancelled"] } },
+    });
+    const files = invoices.filter((i) => i.xml_path && fs.existsSync(i.xml_path));
+    if (files.length === 0) { res.status(404).json({ error: "Nenhum XML encontrado nas notas selecionadas (só notas autorizadas têm XML)." }); return; }
+
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="nfe-xml-${Date.now()}.zip"`);
+    const archive = archiver("zip", { zlib: { level: 9 } });
+    archive.on("error", (err) => { console.error("[downloadNfeXmlBatch] erro:", err); res.end(); });
+    archive.pipe(res);
+    for (const inv of files) archive.file(inv.xml_path as string, { name: `nfe-${inv.access_key ?? inv.order_id}.xml` });
+    await archive.finalize();
+  } catch {
+    res.status(500).json({ error: "Falha ao montar o lote de XML" });
   }
 }
 

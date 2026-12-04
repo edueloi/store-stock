@@ -6,6 +6,7 @@ import {
   deleteNfe,
   downloadNfeDanfe,
   downloadNfeXml,
+  downloadNfeXmlBatch,
   emitNfe,
   getNfeByOrder,
   listNfe,
@@ -24,6 +25,7 @@ router.use(authenticateToken);
 
 router.get("/", listNfe);
 router.get("/ibge", lookupIbge);
+router.get("/xml-batch", downloadNfeXmlBatch);
 router.get("/recipient/:customerId", recipientFromCustomer);
 router.post("/avulsa", createNfeAvulsaOrder);
 router.get("/:orderId/preview", previewNfe);
