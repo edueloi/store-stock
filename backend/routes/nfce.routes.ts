@@ -18,6 +18,8 @@ import {
   sendNfceEmail,
   emitNfceAsProduction,
   getCupomText,
+  tokenStatusHandler,
+  tokenWarmupHandler,
 } from "../controllers/nfce.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
 
@@ -26,6 +28,8 @@ const router = Router();
 router.use(authenticateToken);
 
 router.get("/", listNfce);
+router.get("/token/status", tokenStatusHandler);
+router.post("/token/warmup", tokenWarmupHandler);
 router.post("/retry-batch", retryNfceBatch);
 router.get("/xml-batch", downloadNfceXmlBatch);
 router.get("/danfe-batch", downloadDanfeBatch);

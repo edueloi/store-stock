@@ -83,6 +83,8 @@ export function initRealtime(httpServer: HttpServer) {
       touch();
       socket.on("terminal:heartbeat", touch);
       socket.on("fiscal:response", (msg) => resolveAgentResponse(nativeTerminal.uid, msg)); // resposta do certificado A3
+      // Se este PC guarda o token A3 da loja, já conecta o token (PIN) ao abrir o app e reenvia as notas que falharam por isso
+      setTimeout(() => { import("./token-warmup.service").then((m) => m.warmupForTerminal(nativeTerminal.uid)).catch(() => {}); }, 6000);
       return;
     }
 
@@ -129,6 +131,11 @@ export function emitToTenant(tenantId: number | null | undefined, event: Realtim
 
 // Retorna false quando o terminal pareado não está conectado. Assim a API não
 // confirma uma impressão que seria inevitavelmente perdida.
+/** true se o app desktop deste terminal está conectado agora. */
+export function isTerminalOnline(terminalUid: string) {
+  return !!io?.sockets.adapter.rooms.get(terminalRoom(terminalUid))?.size;
+}
+
 export function emitToTerminal(terminalUid: string, event: RealtimeEvent, payload: unknown = {}) {
   const ids = io?.sockets.adapter.rooms.get(terminalRoom(terminalUid));
   if (!io || !ids?.size) return false;

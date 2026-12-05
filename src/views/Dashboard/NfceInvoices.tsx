@@ -10,6 +10,7 @@ import {
   Info,
 } from "lucide-react";
 import PageHeader from "../../components/layout/PageHeader";
+import TokenA3Bar from "../../components/fiscal/TokenA3Bar";
 import { NfceInvoice, NfceStatus, NfseInvoice, NfseStatus } from "../../types";
 import FiscalSendActions from "../../components/fiscal/FiscalSendActions";
 import { cn } from "../../lib/utils";
@@ -1885,6 +1886,8 @@ export default function NfceInvoices() {
         className="[&>div>h2]:text-lg [&>div>h2]:tracking-normal sm:[&>div>h2]:text-xl [&>div>p]:"
         subtitle="NFC-e, NF-e e NFS-e emitidas junto à SEFAZ/prefeitura · exporte o relatório para o contador"
       />
+
+      <TokenA3Bar />
 
       <Tabs<"nfce" | "nfse" | "nfe"> items={visibleTabs} value={tab} onChange={setTab} label="Tipo de nota fiscal">
         {tab === "nfce" ? <NfceTabContent /> : tab === "nfe" ? <NfeInvoicesTab /> : <NfseTabContent />}

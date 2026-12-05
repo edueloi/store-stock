@@ -10,6 +10,7 @@ import { emitirNfce, paymentsFromOrder } from "../services/nfce/emitir";
 import { cancelarNfce } from "../services/nfce/cancelar";
 import { generateDanfeA4Pdf, generateDanfePdf, formatCpfCnpjDanfe, buildCupomText, type DanfeInput } from "../services/nfce/danfe";
 import { emitToTenant } from "../services/realtime.service";
+import { tokenStatus, warmupToken } from "../services/token-warmup.service";
 import { sendWhatsappDocument } from "../services/whatsapp.service";
 import { loadEmailSignature, sendTenantEmail } from "../services/store-email.service";
 import { buildNfceEmail } from "../utils/document-email-text";
@@ -401,6 +402,16 @@ export async function cancelNfce(req: Request, res: Response) {
 function parseIdsParam(raw: unknown): number[] {
   const str = typeof raw === "string" ? raw : "";
   return str.split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+}
+
+/** Estado do token A3 (se a loja usa A3 e se o computador do token está conectado). */
+export async function tokenStatusHandler(req: Request, res: Response) {
+  try { res.json(await tokenStatus(getTenantId(req))); } catch { res.status(500).json({ error: "Falha ao consultar o token" }); }
+}
+
+/** Conecta o token agora (pede o PIN no computador da loja) e reenvia as notas que falharam por causa dele. */
+export async function tokenWarmupHandler(req: Request, res: Response) {
+  try { res.json(await warmupToken(getTenantId(req))); } catch { res.status(500).json({ error: "Falha ao conectar o token" }); }
 }
 
 /** Reemite (ou emite pela primeira vez) várias NFC-e de uma vez — usado pelo botão "Reemitir selecionadas". */

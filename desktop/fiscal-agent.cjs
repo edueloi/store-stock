@@ -235,16 +235,22 @@ function runInSession(kind, input, timeoutMs, hwnd) {
     logger(`[fiscal-agent] ${kind}: iniciando (sessao do token ${w.used ? "ja aberta" : "nova"})`);
     const cleanFiles = () => { try { fs.rmSync(inFile, { force: true }); fs.rmSync(outFile, { force: true }); } catch { /* temp */ } };
     let timer;
-    const end = (res) => {
+    // Falha só de rede/SEFAZ numa chamada "http" (o PowerShell respondeu normalmente) NÃO derruba a sessão: o PIN do dia continua valendo e
+    // a nota é reenviada sem pedir PIN de novo. Qualquer outra falha (PIN errado/cancelado, token retirado, sem resposta) zera a sessão.
+    const TOKEN_ERR = /pin|token|cart[aã]o|smart|chave|key|certificado|provider|provedor|cancel.*opera|operation.*cancel|access.*denied|acesso negado/i;
+    const end = (res, forceReset) => {
       clearTimeout(timer); w.cur = null; cleanFiles();
-      if (!res.ok) stopWorker(); // qualquer falha zera a sessão (PIN errado/token retirado): o próximo pedido recomeça limpo
-      else w.used = true;
+      const keep = !res.ok && !forceReset && kind === "http" && !TOKEN_ERR.test(String(res.error || ""));
+      if (!res.ok && !keep) stopWorker();
+      else if (res.ok) w.used = true;
+      if (keep) logger(`[fiscal-agent] ${kind}: falha de rede/SEFAZ, sessao do token mantida (PIN continua valendo)`);
       resolve(res);
     };
     timer = setTimeout(() => {
       logger(`[fiscal-agent] ${kind}: SEM RESPOSTA em ${Math.round((Date.now() - t0) / 1000)}s. stderr: ${w.err.slice(0, 400) || "(vazio)"}`);
-      end({ ok: false, error: kind === "sign" ? "A assinatura com o token não terminou a tempo. Se aparecer uma janela de PIN do token, digite o PIN nela; feche outros programas que usam o token e tente de novo." : "O envio da nota com o certificado não terminou a tempo. Confira o token e a internet do computador do certificado." });
+      end({ ok: false, error: kind === "sign" ? "A assinatura com o token não terminou a tempo. Se aparecer uma janela de PIN do token, digite o PIN nela; feche outros programas que usam o token e tente de novo." : "O envio da nota com o certificado não terminou a tempo. Confira o token e a internet do computador do certificado." }, true);
     }, timeoutMs);
+    // (o "end" do timer acima encerra a sessão: ela ficou presa e precisa recomeçar)
     w.cur = {
       id,
       done: () => {
@@ -252,7 +258,7 @@ function runInSession(kind, input, timeoutMs, hwnd) {
         try { end(JSON.parse(fs.readFileSync(outFile, "utf8").replace(/^﻿/, ""))); }
         catch { logger(`[fiscal-agent] ${kind}: falhou: ${w.err.slice(0, 300)}`); end({ ok: false, error: (w.err.split(/\r?\n/).find((l) => l.trim()) || "Falha ao usar o certificado do Windows.").slice(0, 300) }); }
       },
-      fail: (msg) => end({ ok: false, error: msg }),
+      fail: (msg) => end({ ok: false, error: msg }, true),
     };
     try { w.child.stdin.write(JSON.stringify({ id, script: path.join(w.dir, `${kind}.ps1`), inFile, outFile, hwnd: hwnd || "" }) + "\n"); }
     catch (e) { end({ ok: false, error: e.message }); }
