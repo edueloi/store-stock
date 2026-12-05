@@ -50,6 +50,7 @@ import OrderReturnModal, { type OrderReturnResult } from "./OrderReturnModal";
 import OrderShippingLabel from "../../components/orders/OrderShippingLabel";
 import OrdersPageTour, { type OrdersPageTourHandle } from "../../components/onboarding/OrdersPageTour";
 import NfeEmitModal from "../../components/fiscal/NfeEmitModal";
+import OrdersHelpModal, { type OrdersHelpTopic } from "../../components/orders/OrdersHelpModal";
 import { useFiscalDocs } from "../../lib/fiscalDocuments";
 import {
   Button, IconButton, Input, Textarea, Select, Modal, ModalFooter, Alert, Badge, Tabs,
@@ -517,6 +518,9 @@ export default function Orders() {
   const [savingDocument, setSavingDocument] = useState(false);
 
   const ordersPageTourRef = useRef<OrdersPageTourHandle>(null);
+  const [helpTopic, setHelpTopic] = useState<OrdersHelpTopic>("venda");
+  const [helpOpen, setHelpOpen] = useState(false);
+  const openHelp = (t: OrdersHelpTopic) => { setHelpTopic(t); setHelpOpen(true); };
   const fiscalDocs = useFiscalDocs(); // NFC-e / NF-e / NFS-e que a loja usa (Configurações → Dados Fiscais)
 
   const handleSaveDocument = async (emitAfter: boolean) => {
@@ -1367,8 +1371,8 @@ ${
               variant="outline"
               size="sm"
               iconLeft={<HelpCircle size={14} />}
-              onClick={() => ordersPageTourRef.current?.start()}
-              title="Tour guiado desta página"
+              onClick={() => openHelp("venda")}
+              title="Ajuda: como criar, devolver, cancelar e emitir nota"
             >
               <span className="sr-only sm:not-sr-only">Ajuda</span>
             </Button>
@@ -1377,6 +1381,7 @@ ${
       />
 
       <OrdersPageTour ref={ordersPageTourRef} />
+      <OrdersHelpModal open={helpOpen} initialTopic={helpTopic} onClose={() => setHelpOpen(false)} onStartTour={() => ordersPageTourRef.current?.start()} />
       <NfeEmitModal orderId={nfeOrderId} onClose={() => setNfeOrderId(null)} onDone={() => fetchOrders()} />
 
       <StatGrid cols={4}>
@@ -2006,6 +2011,10 @@ ${
                             Devolver ou trocar
                           </button>
                         )}
+                        <button onClick={() => openHelp("devolucao")}
+                          className="w-full h-9 px-2.5 flex items-center gap-1.5 rounded-lg text-left text-[11px] font-semibold text-blue-600 hover:bg-blue-50">
+                          <HelpCircle size={12} /> Ver como fazer devolução
+                        </button>
                         {selectedOrder.status !== "cancelled" && (
                           <button onClick={() => setShowCancelModal(true)}
                             className="w-full h-9 px-2.5 flex items-center rounded-lg text-left text-[11px] font-semibold text-rose-600 hover:bg-rose-50">
@@ -2015,6 +2024,15 @@ ${
                         <button onClick={() => { setSelectedIds(new Set([selectedOrder.id])); setShowDeleteModal(true); }}
                           className="w-full h-9 px-2.5 flex items-center gap-1.5 rounded-lg text-left text-[11px] font-semibold text-slate-500 hover:bg-slate-100">
                           <Trash2 size={12} /> Excluir pedido
+                        </button>
+                        <div className="my-1 border-t border-slate-100" />
+                        <button onClick={() => openHelp("cancelar")}
+                          className="w-full h-8 px-2.5 flex items-center gap-1.5 rounded-lg text-left text-[11px] font-semibold text-blue-600 hover:bg-blue-50">
+                          <HelpCircle size={12} /> Ajuda: cancelar pedido
+                        </button>
+                        <button onClick={() => openHelp("nfce")}
+                          className="w-full h-8 px-2.5 flex items-center gap-1.5 rounded-lg text-left text-[11px] font-semibold text-blue-600 hover:bg-blue-50">
+                          <HelpCircle size={12} /> Ajuda: gerar NFC-e / NF-e
                         </button>
                       </div>
                     </details>

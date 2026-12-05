@@ -47,6 +47,7 @@ import {
   Link2,
   SlidersHorizontal,
   QrCode as QrCodeIcon,
+  RotateCcw,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useStatusBarStyle } from "../../lib/nativeChrome";
@@ -67,6 +68,7 @@ const Inventory = lazyRetry(() => import("./Inventory")); // This will be "Catá
 const Stock = lazyRetry(() => import("./Stock")); // This will be "Estoque"
 const PDV = lazyRetry(() => import("./PDV"));
 const Orders = lazyRetry(() => import("./Orders"));
+const ReturnsExchanges = lazyRetry(() => import("./ReturnsExchanges"));
 const CardapioQr = lazyRetry(() => import("./CardapioQr"));
 const NfceInvoices = lazyRetry(() => import("./NfceInvoices"));
 const TerminalTransactions = lazyRetry(() => import("./TerminalTransactions"));
@@ -844,6 +846,7 @@ export default function AdminDashboard() {
         { icon: ShoppingCart,    label: "PDV — Caixa",   path: "/admin/pdv",             key: "pdv" },
         { icon: Wallet,          label: "Fluxo de Caixa", path: "/admin/finance",        key: "finance" },
         { icon: Receipt,         label: "Pedidos",        path: "/admin/orders",         key: "orders" },
+        { icon: RotateCcw,       label: "Trocas e Devoluções", path: "/admin/trocas-devolucoes", key: "orders" },
         { icon: QrCodeIcon,      label: "Cardápio digital", path: "/admin/cardapio-qr",    key: "cardapio_qr" },
         { icon: FileCheck,       label: "Notas Fiscais",  path: "/admin/notas-fiscais",  key: "notas_fiscais" },
         { icon: Terminal,        label: "Maquininhas",    path: "/admin/maquininhas",    key: "maquininhas" },
@@ -1277,6 +1280,7 @@ export default function AdminDashboard() {
               <Route path="customers/:id" element={<CustomerDetail />} />
               <Route path="suppliers" element={<Suppliers />} />
               <Route path="orders" element={<Orders />} />
+              <Route path="trocas-devolucoes" element={<ReturnsExchanges />} />
               <Route path="cardapio-qr" element={<CardapioQr />} />
               <Route path="notas-fiscais" element={<NfceInvoices />} />
               <Route path="maquininhas" element={<TerminalTransactions />} />
