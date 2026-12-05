@@ -28,6 +28,24 @@ const PM_LABEL: Record<string, string> = {
   to_confirm: "A combinar", cash_on_delivery: "Dinheiro na entrega", card_on_delivery: "Cartão na entrega",
 };
 
+const PM_STYLE: Record<string, string> = {
+  money: "bg-slate-100 text-slate-700", pix: "bg-violet-50 text-violet-700", debit: "bg-blue-50 text-blue-700",
+  credit: "bg-emerald-50 text-emerald-700", crediario: "bg-amber-50 text-amber-700",
+};
+
+// "debit-elo:15.98|money:0.00" -> [{label:"Débito Elo", amount:15.98, method:"debit"}] (ignora parcelas zeradas)
+function parsePayments(raw?: string | null) {
+  if (!raw) return [];
+  return raw.split("|").map((seg) => {
+    const [methodPart, amountStr] = seg.split(":");
+    const [method, brand, inst] = methodPart.split("-");
+    const amount = amountStr !== undefined ? parseFloat(amountStr) : NaN;
+    const name = PM_LABEL[method] ?? method;
+    const extra = [brand && brand !== "other" ? brand.toUpperCase() : "", inst ? `${inst}x` : ""].filter(Boolean).join(" ");
+    return { method, label: extra ? `${name} ${extra}` : name, amount };
+  }).filter((p) => p.method && !(Number.isFinite(p.amount) && p.amount <= 0));
+}
+
 const money = (v: number | string | null | undefined) =>
   Number(v ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -50,6 +68,8 @@ export default function ReturnsExchanges() {
   const [dateFrom, setDateFrom] = useState(() => isoDay(new Date(Date.now() - 29 * 86400000)));
   const [dateTo, setDateTo] = useState(() => isoDay(new Date()));
   const [returnDeadlineDays, setReturnDeadlineDays] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   const [loadingId, setLoadingId] = useState<number | null>(null);
   const [returnOrder, setReturnOrder] = useState<OrderDetail | null>(null);
@@ -97,9 +117,13 @@ export default function ReturnsExchanges() {
           .filter(Boolean).join(" ").toLowerCase();
         return q.split(/\s+/).every((w) => hay.includes(w));
       })
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, 200);
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [orders, tab, search, dateFrom, dateTo]);
+
+  useEffect(() => { setPage(1); }, [tab, search, dateFrom, dateTo]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const openReturn = async (o: Order) => {
     setLoadingId(o.id);
@@ -235,11 +259,20 @@ export default function ReturnsExchanges() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((o) => (
+                {paged.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-50/60">
                     <td className="px-3 py-2 font-mono text-[11px] font-semibold text-blue-700">#{String(o.id).padStart(6, "0")}</td>
                     <td className="px-3 py-2 text-slate-700">{o.customer_name || "Balcão"}</td>
-                    <td className="px-3 py-2 text-slate-500">{PM_LABEL[o.payment_method ?? ""] ?? o.payment_method ?? "—"}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        {parsePayments(o.payment_method).length === 0 ? <span className="text-slate-300">—</span> :
+                          parsePayments(o.payment_method).map((p, i) => (
+                            <span key={i} className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold", PM_STYLE[p.method] ?? "bg-slate-100 text-slate-700")}>
+                              {p.label}{Number.isFinite(p.amount) && parsePayments(o.payment_method).length > 1 ? ` · ${money(p.amount)}` : ""}
+                            </span>
+                          ))}
+                      </div>
+                    </td>
                     <td className="px-3 py-2 text-slate-500">
                       {new Date(o.created_at).toLocaleDateString("pt-BR")}{" "}
                       <span className="text-slate-300">{new Date(o.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -274,8 +307,17 @@ export default function ReturnsExchanges() {
           </div>
         )}
       </div>
-      {filtered.length === 200 && (
-        <p className="text-center text-[11px] text-slate-400">Mostrando os 200 pedidos mais recentes. Use a busca ou o período para achar outros.</p>
+      {filtered.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
+          <span className="text-[11px] text-slate-500">
+            {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} de {filtered.length} pedidos
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setPage(safePage - 1)} disabled={safePage === 1}>Anterior</Button>
+            <span className="whitespace-nowrap text-[11px] font-semibold text-slate-500">{safePage} de {totalPages}</span>
+            <Button variant="primary" size="sm" onClick={() => setPage(safePage + 1)} disabled={safePage === totalPages}>Próximo</Button>
+          </div>
+        </div>
       )}
 
       {/* Devolução / troca */}
