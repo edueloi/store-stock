@@ -970,6 +970,21 @@ export default function PDVStandalone() {
 
   // ── barcode scanner ──────────────────────────────────────────────────────────
   const addToCartDirect = useCallback((product: Product) => {
+    // Produto com cor/tamanho: precisa escolher a variação, senão a venda baixa só o total
+    // e a cor/tamanho vendidos não saem do estoque (ficava dessincronizado após bipar).
+    const hasAttr = Array.isArray(product.attributes) && product.attributes.length > 0;
+    const hasLeg = !hasAttr && Array.isArray(product.variations) && product.variations.length > 0;
+    if (hasAttr || hasLeg) {
+      const init: Record<string, string> = {};
+      if (hasAttr) {
+        product.attributes!.forEach((a) => (init[a.name] = a.values[0] ?? ""));
+        const available = product.skus?.find((s) => s.stock > 0);
+        if (available) Object.assign(init, available.combo);
+      } else product.variations!.forEach((v) => (init[v.name] = (v.options.find((o) => o.stock > 0) ?? v.options[0])?.value ?? ""));
+      setConfigProduct(product);
+      setSelectedOptions(init);
+      return;
+    }
     const cartItemId = `${product.id}`;
     setCart((prev) => {
       const existing = prev.find((i) => i.cartItemId === cartItemId);

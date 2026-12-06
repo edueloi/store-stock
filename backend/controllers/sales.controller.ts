@@ -384,6 +384,9 @@ export async function finalizeSaleOrder(params: FinalizeSaleParams): Promise<{ o
               dimensions_label: item.dimensionsLabel ?? null,
               measured_quantity: item.measuredQuantity ?? null,
               fraction: item.fraction ?? null,
+              // Cor/tamanho escolhidos: sem gravar aqui, devolução/cancelamento só devolvia o estoque
+              // total e a cor continuava zerada no catálogo.
+              selected_options: item.selectedOptions && Object.keys(item.selectedOptions).length > 0 ? item.selectedOptions : undefined,
             }),
         },
         ...(services && services.length > 0 ? {

@@ -464,8 +464,11 @@ function ClassicPDV() {
     const hasLegacy = !hasAttr && Array.isArray(product.variations) && product.variations.length > 0;
     if ((hasAttr || hasLegacy) && !options) {
       const init: Record<string, string> = {};
-      if (hasAttr) product.attributes!.forEach((a) => { init[a.name] = a.values[0] ?? ""; });
-      else product.variations!.forEach((v) => { init[v.name] = v.options[0]?.value ?? ""; });
+      if (hasAttr) {
+        product.attributes!.forEach((a) => { init[a.name] = a.values[0] ?? ""; });
+        const available = product.skus?.find((s) => s.stock > 0);
+        if (available) Object.assign(init, available.combo);
+      } else product.variations!.forEach((v) => { init[v.name] = (v.options.find((o) => o.stock > 0) ?? v.options[0])?.value ?? ""; });
       setVariationProduct(product);
       setVariationOptions(init);
       setModal("variation");

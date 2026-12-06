@@ -11,6 +11,7 @@ import { recalculateCashSessionSummary } from "./cash-sessions.controller";
 import { adjustStoreCheckoutStock } from "../services/store-checkout-stock";
 import { finalizeSaleOrder, SaleError } from "./sales.controller";
 import { restoreFractionStock } from "../utils/fraction-stock";
+import { returnProductStock } from "../utils/stock-adjust";
 
 function getTenantId(req: Request) {
   return (req as AuthenticatedRequest).user.tenantId;
@@ -930,15 +931,15 @@ export async function createOrderReturn(req: Request, res: Response) {
             },
           });
         } else if (line.restock && oi.product_id) {
-          await tx.product.update({
-            where: { id: oi.product_id },
-            data:
-              oi.measured_quantity !== null
-                ? {
-                    measure_stock_quantity: { increment: oi.measured_quantity },
-                  }
-                : { stock_quantity: { increment: line.quantity } },
-          });
+          if (oi.measured_quantity !== null) {
+            await tx.product.update({
+              where: { id: oi.product_id },
+              data: { measure_stock_quantity: { increment: oi.measured_quantity } },
+            });
+          } else {
+            // devolve o total e também a cor/tamanho vendidos (SKU), senão a cor segue zerada no catálogo
+            await returnProductStock(oi.product_id, line.quantity, oi.selected_options as Record<string, string> | null, tx);
+          }
           await tx.stockMovement.create({
             data: {
               tenant_id: tenantId,
