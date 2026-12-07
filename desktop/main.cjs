@@ -505,6 +505,13 @@ function buildMenu() {
           label: "Verificar Atualizações...",
           click: async () => {
             try {
+              if (process.windowsStore) {
+                dialog.showMessageBox(mainWindow, {
+                  type: "info", title: "Atualizações",
+                  message: "Esta versão é atualizada automaticamente pela Microsoft Store.",
+                });
+                return;
+              }
               const result = await autoUpdater.checkForUpdates();
               if (!result || result.updateInfo.version === app.getVersion()) {
                 dialog.showMessageBox(mainWindow, {
@@ -899,7 +906,11 @@ autoUpdater.on("error", (err) => {
   console.error("[autoUpdater] erro:", err?.message || err);
 });
 
+// Versão da Microsoft Store (MSIX): quem atualiza é a própria Store, o electron-updater não se aplica.
+const IS_STORE_BUILD = !!process.windowsStore;
+
 function checkForUpdates() {
+  if (IS_STORE_BUILD) return;
   autoUpdater.checkForUpdates().catch((err) => {
     console.error("[autoUpdater] falha ao checar atualização:", err?.message || err);
   });
