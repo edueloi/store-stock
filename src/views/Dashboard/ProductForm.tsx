@@ -369,6 +369,15 @@ export default function ProductForm({
   // Campo auxiliar de UI (não é salvo no produto) — % de lucro desejada sobre o custo.
   // String pra permitir digitar livremente sem o input travar em 0.
   const [profitMarginInput, setProfitMarginInput] = useState("");
+  // Custo/preço com que o produto abriu (só produto já cadastrado): serve pra sugerir o preço novo
+  // mantendo o mesmo lucro quando o operador digita um custo novo (reposição mais cara/barata).
+  const [priceBaseline, setPriceBaseline] = useState<{ cost: number; price: number } | null>(null);
+  useEffect(() => {
+    if (isNewProduct || priceBaseline) return;
+    const c = Number(editingProduct?.cost_price || 0);
+    const p = Number(editingProduct?.price || 0);
+    if (c > 0 && p > 0) setPriceBaseline({ cost: c, price: p });
+  }, [isNewProduct, priceBaseline, editingProduct?.cost_price, editingProduct?.price]);
   const [expandedSkuImagesIndex, setExpandedSkuImagesIndex] = useState<number | null>(null);
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
@@ -714,6 +723,30 @@ export default function ProductForm({
                           onChange={e => { setProfitMarginInput(""); setEditingProduct(prev => ({ ...prev!, price: Number(e.target.value) })); }} />
                       </div>
                     </div>
+                    {(() => {
+                      // Custo mudou em relação ao que o produto tinha: mostra o preço que mantém o lucro de antes.
+                      const cost = Number(editingProduct?.cost_price || 0);
+                      const price = Number(editingProduct?.price || 0);
+                      if (!priceBaseline || cost <= 0 || cost === priceBaseline.cost) return null;
+                      const oldMargin = (priceBaseline.price / priceBaseline.cost - 1) * 100;
+                      const suggested = Math.round(cost * (1 + oldMargin / 100) * 100) / 100;
+                      if (suggested === price) return null;
+                      const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                          <p className="text-xs text-emerald-800">
+                            Custo mudou de <strong>{money(priceBaseline.cost)}</strong> para <strong>{money(cost)}</strong>.
+                            Para manter os <strong>{oldMargin.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</strong> de lucro,
+                            o preço de venda fica <strong>{money(suggested)}</strong>.
+                          </p>
+                          <button type="button"
+                            className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                            onClick={() => { setProfitMarginInput(""); setEditingProduct(prev => ({ ...prev!, price: suggested })); }}>
+                            Usar {money(suggested)}
+                          </button>
+                        </div>
+                      );
+                    })()}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <Input label="Promoção (R$)" type="number" step="0.01" min="0" className="font-mono"
                         value={editingProduct?.discount_price || ""}
