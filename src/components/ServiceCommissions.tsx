@@ -35,13 +35,13 @@ const STATUS_LABEL: Record<string, string> = { finalizado: "Finalizada", nota_em
  * A regra padrão fica no cadastro (% ou valor fixo); aqui dá para ajustar uma O.S. específica,
  * vincular quem executou/vendeu e marcar as comissões como pagas.
  */
-export default function ServiceCommissions({ role, readOnly = false }: { role: Role; readOnly?: boolean }) {
+export default function ServiceCommissions({ role, readOnly = false, lockedPerson }: { role: Role; readOnly?: boolean; lockedPerson?: number }) {
   const label = role === "technician" ? "técnico" : "vendedor";
   const plural = role === "technician" ? "técnicos" : "vendedores";
   const [period, setPeriod] = useState<ListPeriod>("month");
   const [from, setFrom] = useState<string | null>(() => presetRange("month").from);
   const [to, setTo] = useState<string | null>(() => presetRange("month").to);
-  const [person, setPerson] = useState("all");
+  const [person, setPerson] = useState(lockedPerson ? String(lockedPerson) : "all");
   const [people, setPeople] = useState<Person[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -164,7 +164,7 @@ export default function ServiceCommissions({ role, readOnly = false }: { role: R
     <div className="space-y-3">
       <FilterLine>
         <FilterLineSection grow>
-          {!readOnly && <FilterLineItem minWidth={200}>
+          {!readOnly && !lockedPerson && <FilterLineItem minWidth={200}>
             <Select size="sm" aria-label={`Filtrar por ${label}`} value={person} onChange={(e) => setPerson(e.target.value)}>
               <option value="all">Todos os {plural}</option>
               <option value="none">Sem {label} vinculado</option>

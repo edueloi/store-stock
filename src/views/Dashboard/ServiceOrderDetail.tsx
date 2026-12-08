@@ -661,6 +661,15 @@ export default function ServiceOrderDetail() {
     }
   };
 
+  const handleToggleExecuted = async (part: { id: number; name: string; executed_at?: string | null }) => {
+    if (!selected) return;
+    const res = await fetch(`/api/service-orders/${selected.id}/parts/${part.id}/executed`, {
+      method: "PUT", headers: authHeader(), body: JSON.stringify({ executed: !part.executed_at, name: part.name }),
+    });
+    if (!res.ok) { toast.error((await res.json().catch(() => ({})))?.error || "Não foi possível marcar o serviço."); return; }
+    await fetchOrder(true);
+  };
+
   const handleSavePartNote = async () => {
     if (!selected || !noteEditPart) return;
     setSavingPartNote(true);
@@ -1285,6 +1294,13 @@ export default function ServiceOrderDetail() {
                     <div key={part.id} className="flex items-center justify-between bg-slate-50 rounded-lg px-3 py-2 border border-slate-200">
                       <div className="min-w-0">
                         <p className="text-[12px] font-semibold text-slate-700 truncate">{part.name}</p>
+                        {part.service_id ? (
+                          <button type="button" onClick={() => handleToggleExecuted(part)}
+                            className={"mt-0.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold " + (part.executed_at ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-700")}
+                            title={part.executed_at ? "Clique para desmarcar" : "Marcar este serviço como executado"}>
+                            <CheckCircle2 size={11} /> {part.executed_at ? "Executado em " + new Date(part.executed_at).toLocaleDateString("pt-BR") : "Marcar como executado"}
+                          </button>
+                        ) : null}
                         {part.dimensions_label ? (
                           <p className="text-[11px] text-blue-500 font-mono">{part.dimensions_label}</p>
                         ) : (
@@ -1308,7 +1324,7 @@ export default function ServiceOrderDetail() {
                         <IconButton variant="ghost" size="sm" onClick={() => { setNoteEditPart({ id: part.id, name: part.name }); setNoteEditText(part.internal_note ?? ""); }} title="Observação interna (não sai no PDF do cliente)" aria-label="Observação interna">
                           <Pencil size={13} />
                         </IconButton>
-                        {!selected.invoiced_order_id && (
+                        {!ownScope && !selected.invoiced_order_id && (
                           <>
                             <IconButton variant="ghost" size="sm" onClick={() => openEditDiscount(part)} title="Desconto" aria-label="Desconto">
                               <Percent size={13} />

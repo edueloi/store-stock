@@ -1098,6 +1098,10 @@ model Technician {
   document   String?
   is_active  Boolean  @default(true)
   notes      String?  @db.Text
+  email      String?  @db.VarChar(191)
+  specialty  String?  @db.VarChar(120) // função/especialidade (ex.: eletricista, instalador)
+  pix_key    String?  @db.VarChar(120) // chave PIX para o pagamento das comissões
+  hired_at   DateTime? @db.Date
   service_commission_type  String  @default("percent")
   service_commission_value Decimal @default(0) @db.Decimal(10, 2)
   // Mesmo vínculo de login que Seller.user_id — ver comentário acima.
@@ -1739,6 +1743,9 @@ model ServiceOrderPart {
   discount_value        Decimal  @default(0) @db.Decimal(10, 2)
   total                 Decimal  @db.Decimal(10, 2) // total_before_discount - desconto do item
   no_charge             Boolean  @default(false)
+  // Serviço marcado como executado (pelo técnico ou pela equipe)
+  executed_at              DateTime?
+  executed_by_technician_id Int?
   dimensions_label      String?
   // Observação INTERNA do item (ex.: medida real do kit): aparece na impressão interna da O.S., nunca no PDF do cliente.
   internal_note         String?  @db.VarChar(500)

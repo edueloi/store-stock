@@ -46,6 +46,8 @@ export interface ServiceOrderPart {
   dimensions_label?: string | null;
   /** Observação INTERNA do item (ex.: medida real do kit). Só sai na impressão interna, nunca no PDF do cliente. */
   internal_note?: string | null;
+  /** Quando o serviço foi marcado como executado. */
+  executed_at?: string | null;
   /** Peça de vidro sob medida lançada na OS (vão, sangria, margem...). */
   piece_spec?: import("../../lib/glassPieces").PieceSpec | null;
 }

@@ -162,3 +162,6 @@ export async function payServiceCommissions(req: Request, res: Response) {
     res.status(500).json({ error: "Falha ao registrar pagamento" });
   }
 }
+
+export const serviceBaseOf = serviceBase;
+export const commissionValueOf = commissionOf;

@@ -898,6 +898,34 @@ export async function addServiceOrderPart(req: Request, res: Response) {
 // Edita o desconto de uma peça já adicionada — os demais dados do item (produto,
 // quantidade, medida) não mudam aqui; para isso remove-se e adiciona-se de novo.
 /** PUT /:id/parts/:partId/note — altera só a observação interna do item (não mexe em valores nem trava depois de faturar). */
+// Marca (ou desmarca) um serviço da O.S. como executado. Técnico restrito só mexe nas próprias O.S. (garantido no middleware).
+export async function setServiceOrderPartExecuted(req: Request, res: Response) {
+  try {
+    const tenantId = getTenantId(req);
+    const id = Number(req.params.id);
+    const partId = Number(req.params.partId);
+    const order = await prisma.serviceOrder.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true, technician_id: true } });
+    if (!order) return res.status(404).json({ error: "Ordem de serviço não encontrada" });
+    const part = await prisma.serviceOrderPart.findFirst({ where: { id: partId, service_order_id: id }, select: { id: true, service_id: true } });
+    if (!part) return res.status(404).json({ error: "Item não encontrado" });
+    if (!part.service_id) return res.status(422).json({ error: "Só serviços podem ser marcados como executados" });
+    const executed = req.body?.executed !== false;
+    const scope = await getOwnScope(req);
+    await prisma.serviceOrderPart.update({
+      where: { id: partId },
+      data: { executed_at: executed ? new Date() : null, executed_by_technician_id: executed ? (scope?.kind === "technician" ? scope.id : order.technician_id) : null },
+    });
+    await prisma.serviceOrderAction.create({
+      data: { tenant_id: tenantId, service_order_id: id, action: executed ? "service_executed" : "service_unexecuted", actor: String((req as AuthenticatedRequest).user.userId), note: String(req.body?.name ?? "") || null, meta: { part_id: partId } },
+    }).catch(() => {});
+    const updated = await prisma.serviceOrder.findFirst({ where: { id, tenant_id: tenantId }, include: SERVICE_ORDER_INCLUDE });
+    res.json(updated);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Falha ao marcar o serviço" });
+  }
+}
+
 export async function updateServiceOrderPartNote(req: Request, res: Response) {
   try {
     const tenantId = getTenantId(req);

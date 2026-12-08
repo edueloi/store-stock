@@ -4,6 +4,7 @@ import {
   createTechnician,
   updateTechnician,
   deleteTechnician,
+  getTechnicianOverview,
 } from "../controllers/technicians.controller";
 import { blockWritesWhenRestricted } from "../utils/own-scope";
 import { authenticateToken } from "../middlewares/auth.middleware";
@@ -13,6 +14,7 @@ router.use(authenticateToken);
 router.use(blockWritesWhenRestricted);
 
 router.get("/",       listTechnicians);
+router.get("/:id/overview", getTechnicianOverview);
 router.post("/",       createTechnician);
 router.put("/:id",     updateTechnician);
 router.delete("/:id",  deleteTechnician);

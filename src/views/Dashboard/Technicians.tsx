@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
-  Wrench, Plus, Search, Edit2, Trash2, Check,
+  Eye, Mail, Wrench, Plus, Search, Edit2, Trash2, Check,
   ToggleLeft, ToggleRight, Phone, FileText, HelpCircle,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -8,6 +8,7 @@ import { cn } from "../../lib/utils";
 import { Button, Input, Textarea, Select, Switch, Modal, ModalFooter, Badge, EmptyState, IconButton, ContentCard, SectionTitle } from "../../components/ui";
 import { useOwnScope } from "../../lib/useOwnScope";
 import ServiceCommissions from "../../components/ServiceCommissions";
+import TechnicianProfile from "../../components/TechnicianProfile";
 import TechniciansPageTour, { TECHNICIANS_PAGE_TOUR_EVENTS, type TechniciansPageTourHandle } from "../../components/onboarding/TechniciansPageTour";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -17,6 +18,10 @@ interface Technician {
   name: string;
   phone?: string;
   document?: string;
+  email?: string | null;
+  specialty?: string | null;
+  pix_key?: string | null;
+  hired_at?: string | null;
   is_active: boolean;
   notes?: string;
   created_at: string;
@@ -41,7 +46,7 @@ const authH = () => ({
 });
 
 const emptyForm = (): Omit<Technician, "id" | "created_at"> => ({
-  name: "", phone: "", document: "", is_active: true, notes: "", user_id: null, restrict_to_own: false,
+  name: "", phone: "", document: "", email: "", specialty: "", pix_key: "", hired_at: "", is_active: true, notes: "", user_id: null, restrict_to_own: false,
   service_commission_type: "percent", service_commission_value: 0,
 });
 
@@ -54,6 +59,7 @@ export default function Technicians() {
   const [search, setSearch]           = useState("");
   const [view, setView]               = useState<"cadastro" | "comissoes">("cadastro");
 
+  const [profileId, setProfileId] = useState<number | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing]     = useState<Technician | null>(null);
   const [form, setForm]           = useState(emptyForm());
@@ -87,7 +93,7 @@ export default function Technicians() {
   const openEdit = (t: Technician) => {
     setEditing(t);
     setForm({
-      name: t.name, phone: t.phone ?? "", document: t.document ?? "",
+      name: t.name, phone: t.phone ?? "", document: t.document ?? "", email: t.email ?? "", specialty: t.specialty ?? "", pix_key: t.pix_key ?? "", hired_at: t.hired_at ? String(t.hired_at).slice(0, 10) : "",
       is_active: t.is_active, notes: t.notes ?? "", user_id: t.user_id ?? null, restrict_to_own: !!t.restrict_to_own,
       service_commission_type: t.service_commission_type ?? "percent",
       service_commission_value: Number(t.service_commission_value ?? 0),
@@ -165,7 +171,7 @@ export default function Technicians() {
     return (
       <div className="space-y-4">
         <SectionTitle title="Minha comissão" icon={Wrench} description={"Olá, " + ownScope.name + ". Acompanhe as suas ordens de serviço e as suas comissões."} />
-        <ServiceCommissions role="technician" readOnly />
+        <TechnicianProfile technicianId={ownScope.id} self />
       </div>
     );
   }
@@ -244,7 +250,8 @@ export default function Technicians() {
                   {t.name.charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold text-slate-900">{t.name}</p>
+                  <button type="button" onClick={() => setProfileId(t.id)} className="block max-w-full truncate text-left text-[13px] font-semibold text-slate-900 hover:text-blue-700">{t.name}</button>
+                  {t.specialty && <p className="truncate text-[11px] font-medium text-blue-700">{t.specialty}</p>}
                   <Badge size="sm" dot color={t.is_active ? "success" : "default"} className="mt-0.5">
                     {t.is_active ? "Ativo" : "Inativo"}
                   </Badge>
@@ -263,6 +270,11 @@ export default function Technicians() {
                 {t.phone && (
                   <div className="flex items-center gap-2 text-[11px] text-slate-500">
                     <Phone size={11} className="shrink-0" /> {t.phone}
+                  </div>
+                )}
+                {t.email && (
+                  <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                    <Mail size={11} className="shrink-0" /> {t.email}
                   </div>
                 )}
                 {t.document && (
@@ -287,6 +299,9 @@ export default function Technicians() {
                 </strong>
               </div>
 
+              <Button variant="primary" size="xs" fullWidth iconLeft={<Eye size={14} />} onClick={() => setProfileId(t.id)}>
+                Ver ficha completa
+              </Button>
               <Button
                 data-tour="technician-toggle-active-btn"
                 variant={t.is_active ? "outline" : "success"}
@@ -309,7 +324,7 @@ export default function Technicians() {
         open={showModal}
         onClose={() => setShowModal(false)}
         title={editing ? "Editar Técnico" : "Novo Técnico"}
-        size="sm"
+        size="2xl"
         footer={
           <ModalFooter>
             <Button variant="outline" onClick={() => setShowModal(false)}>Cancelar</Button>
@@ -323,89 +338,70 @@ export default function Technicians() {
           </ModalFooter>
         }
       >
-        <div className="space-y-4">
-          <div data-tour="technician-form-name">
-            <Input
-              label="Nome *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder="Nome completo"
-            />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Coluna 1: dados pessoais */}
+          <div className="space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Dados do técnico</p>
+            <div data-tour="technician-form-name">
+              <Input label="Nome *" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Nome completo" />
+            </div>
+            <Input label="Função / especialidade" value={form.specialty ?? ""} onChange={(e) => setForm((f) => ({ ...f, specialty: e.target.value }))} placeholder="Ex.: Eletricista, Instalador, Técnico de ar-condicionado" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input label="Telefone / WhatsApp" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="(11) 99999-9999" />
+              <Input label="CPF / CNPJ" value={form.document} onChange={(e) => setForm((f) => ({ ...f, document: e.target.value }))} placeholder="000.000.000-00" />
+            </div>
+            <Input label="E-mail" type="email" value={form.email ?? ""} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="tecnico@email.com" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input label="No time desde" type="date" value={form.hired_at ?? ""} onChange={(e) => setForm((f) => ({ ...f, hired_at: e.target.value }))} />
+              <Input label="Chave PIX (para pagar comissão)" value={form.pix_key ?? ""} onChange={(e) => setForm((f) => ({ ...f, pix_key: e.target.value }))} placeholder="CPF, e-mail, telefone ou aleatória" />
+            </div>
+            <Textarea label="Observações" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={3} placeholder="Região de atendimento, disponibilidade, equipamentos próprios..." />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              label="Telefone"
-              value={form.phone}
-              onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-              placeholder="(11) 99999-9999"
-            />
-            <Input
-              label="CPF / CNPJ"
-              value={form.document}
-              onChange={(e) => setForm((f) => ({ ...f, document: e.target.value }))}
-              placeholder="000.000.000-00"
-            />
-          </div>
+          {/* Coluna 2: comissão e acesso */}
+          <div className="space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Comissão e acesso</p>
+            <div className="rounded-lg border border-slate-200 p-3">
+              <p className="mb-2 text-[12px] font-semibold text-slate-700">Comissão sobre serviços (Ordens de Serviço)</p>
+              <div className="grid grid-cols-2 gap-3">
+                <Select label="Tipo" value={form.service_commission_type ?? "percent"} onChange={(e) => setForm((f) => ({ ...f, service_commission_type: e.target.value as "percent" | "fixed" }))}>
+                  <option value="percent">Porcentagem do serviço (%)</option>
+                  <option value="fixed">Valor fixo por O.S. (R$)</option>
+                </Select>
+                <Input label={form.service_commission_type === "fixed" ? "Valor (R$)" : "Porcentagem (%)"} type="number" min={0} step={0.01}
+                  value={form.service_commission_value ?? 0} onChange={(e) => setForm((f) => ({ ...f, service_commission_value: Number(e.target.value) }))} />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">Vale para as O.S. concluídas deste técnico. Na ficha dele, aba Comissões, dá para ajustar uma O.S. específica e marcar como paga.</p>
+            </div>
 
-          <Select
-            label="Vincular a um usuário do sistema"
-            value={form.user_id ?? ""}
-            onChange={(e) => setForm((f) => ({ ...f, user_id: e.target.value ? Number(e.target.value) : null }))}
-          >
-            <option value="">Nenhum</option>
-            {teamUsers.map((u) => (
-              <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
-            ))}
-          </Select>
-          {form.user_id ? (
-            <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-700">
-              <input type="checkbox" className="mt-0.5" checked={!!form.restrict_to_own} onChange={(e) => setForm((f) => ({ ...f, restrict_to_own: e.target.checked }))} />
-              <span><strong>Ver somente o que é meu</strong><br />Se este usuário não for administrador, ele passa a ver só as ordens de serviço atribuídas a ele e as próprias comissões, e só consegue acompanhar e executar (andamento, checklist, fotos). Os menus que ele pode abrir continuam definidos em Configurações → Equipe.</span>
-            </label>
-          ) : null}
-
-          <div className="rounded-lg border border-slate-200 p-3">
-            <p className="mb-2 text-[12px] font-semibold text-slate-700">Comissão sobre serviços (Ordens de Serviço)</p>
-            <div className="grid grid-cols-2 gap-3">
-              <Select
-                label="Tipo"
-                value={form.service_commission_type ?? "percent"}
-                onChange={(e) => setForm((f) => ({ ...f, service_commission_type: e.target.value as "percent" | "fixed" }))}
-              >
-                <option value="percent">Porcentagem do serviço (%)</option>
-                <option value="fixed">Valor fixo por O.S. (R$)</option>
+            <div className="rounded-lg border border-slate-200 p-3">
+              <p className="mb-2 text-[12px] font-semibold text-slate-700">Login no sistema</p>
+              <Select label="Vincular a um usuário do sistema" value={form.user_id ?? ""} onChange={(e) => setForm((f) => ({ ...f, user_id: e.target.value ? Number(e.target.value) : null }))}>
+                <option value="">Nenhum</option>
+                {teamUsers.map((u) => (<option key={u.id} value={u.id}>{u.name} ({u.email})</option>))}
               </Select>
-              <Input
-                label={form.service_commission_type === "fixed" ? "Valor (R$)" : "Porcentagem (%)"}
-                type="number" min={0} step={0.01}
-                value={form.service_commission_value ?? 0}
-                onChange={(e) => setForm((f) => ({ ...f, service_commission_value: Number(e.target.value) }))}
-              />
+              {form.user_id ? (
+                <label className="mt-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-700">
+                  <input type="checkbox" className="mt-0.5" checked={!!form.restrict_to_own} onChange={(e) => setForm((f) => ({ ...f, restrict_to_own: e.target.checked }))} />
+                  <span><strong>Ver somente o que é meu</strong><br />Se este usuário não for administrador, ele vê só as O.S. atribuídas a ele e as próprias comissões, e só acompanha e executa (andamento, checklist, fotos, marcar serviço como executado). Os menus que ele pode abrir continuam em Configurações → Equipe.</span>
+                </label>
+              ) : <p className="mt-1.5 text-[11px] text-slate-500">Com um login, o técnico entra no sistema, vê as próprias ordens e marca os serviços executados.</p>}
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500">Vale para as O.S. concluídas deste técnico. Na aba "Comissão de Serviços" dá para ajustar uma O.S. específica, vincular o técnico e marcar como paga.</p>
-          </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-3">
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-slate-700">Técnico Ativo</p>
-              <p className="text-[11px] text-slate-500">Pode ser selecionado na Ordem de Serviço</p>
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-slate-700">Técnico Ativo</p>
+                <p className="text-[11px] text-slate-500">Pode ser selecionado na Ordem de Serviço</p>
+              </div>
+              <Switch checked={form.is_active} onCheckedChange={(v) => setForm((f) => ({ ...f, is_active: v }))} aria-label="Técnico ativo" />
             </div>
-            <Switch
-              checked={form.is_active}
-              onCheckedChange={(v) => setForm((f) => ({ ...f, is_active: v }))}
-              aria-label="Técnico ativo"
-            />
           </div>
-
-          <Textarea
-            label="Observações"
-            value={form.notes}
-            onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-            rows={2}
-            placeholder="Especialidade, região de atendimento..."
-          />
         </div>
+      </Modal>
+
+      {/* ══════════ FICHA COMPLETA ══════════ */}
+      <Modal open={profileId !== null} onClose={() => setProfileId(null)} title="Ficha do técnico" size="full">
+        {profileId !== null && <TechnicianProfile technicianId={profileId} />}
       </Modal>
     </div>
   );
