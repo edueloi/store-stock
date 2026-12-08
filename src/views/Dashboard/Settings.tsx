@@ -6607,6 +6607,27 @@ export default function Settings({
                   </div>
                 </div>
 
+                {/* Microsoft Store — recomendado: o Windows confia em apps da Store, então não há bloqueio
+                    do "Controle inteligente de aplicativos" (Smart App Control), que barra o .exe sem assinatura. */}
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-5 max-w-sm">
+                  <p className="text-[13px] font-semibold text-blue-900">Instalar pela Microsoft Store (recomendado)</p>
+                  <p className="text-[11px] text-blue-800 mt-1 leading-relaxed">
+                    Sem avisos de segurança do Windows e com atualização automática pela própria Store.
+                    Ideal para computadores novos com Windows 11.
+                  </p>
+                  <a
+                    href="https://apps.microsoft.com/detail/9P5KFS9P8FZ9?hl=pt-BR&gl=BR"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex items-center gap-1.5 px-4 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition-colors"
+                  >
+                    <Download size={12} /> Abrir na Microsoft Store
+                  </a>
+                  <p className="text-[10px] text-blue-700 mt-2 leading-relaxed">
+                    Use só uma versão por computador (Store ou .exe): os dados locais e o modo offline não são compartilhados entre elas.
+                  </p>
+                </div>
+
                 {/* Download cards — sempre a versão mais recente publicada no GitHub Releases */}
                 <div className="grid grid-cols-1 gap-4 max-w-sm">
                   {[
@@ -6687,9 +6708,10 @@ export default function Settings({
                     </li>
                   </ol>
                   <p className="text-[11px] text-slate-400 mt-4 leading-relaxed">
-                    💡 No Windows, o aviso "aplicativo não reconhecido" é normal
-                    na primeira instalação — clique em "Mais informações" e
-                    depois "Executar assim mesmo".
+                    💡 No instalador .exe, o Windows pode avisar "aplicativo não reconhecido" — clique em
+                    "Mais informações" e depois "Executar assim mesmo". Se o Windows 11 bloquear sem essa opção
+                    ("Controle inteligente de aplicativos"), instale pela Microsoft Store acima ou, no arquivo baixado,
+                    clique com o botão direito → Propriedades → Desbloquear.
                   </p>
                 </div>
 
