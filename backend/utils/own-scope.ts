@@ -42,6 +42,10 @@ export async function restrictServiceOrdersToOwn(req: Request, res: Response, ne
       res.status(403).json({ error: "Seu acesso permite apenas acompanhar e executar as suas ordens de serviço." });
       return;
     }
+    if (req.method === "PUT" && req.path.endsWith("/status") && req.body?.status === "cancelada") {
+      res.status(403).json({ error: "Seu acesso não permite cancelar ordens de serviço." });
+      return;
+    }
     const idMatch = req.path.match(/^\/(\d+)/);
     if (idMatch) {
       const own = await prisma.serviceOrder.findFirst({

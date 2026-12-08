@@ -80,6 +80,7 @@ import ProductVariationModal, { productHasVariations, type VariationOptions } fr
 import SalePaymentForm, { SalePaymentFormState, newSalePaymentFormState, parseSalePaymentSettings, computeSalePayment, buildSalePayload } from "../../components/SalePaymentForm";
 import { ContentCard, Button, IconButton, Input, Textarea, Badge, Tabs, EmptyState } from "../../components/ui";
 
+import { useOwnScope } from "../../lib/useOwnScope";
 type BadgeColor = "default" | "primary" | "success" | "warning" | "danger" | "info" | "purple" | "orange" | "teal";
 
 const STATUS_BADGE: Record<string, BadgeColor> = {
@@ -109,6 +110,7 @@ type OsTabId = typeof OS_TABS[number]["id"];
 const CAN_INVOICE_STATUSES = ["aprovado", "aguardando_arte", "arte_finalizada", "em_producao", "finalizado", "nota_emitida", "entregue"];
 
 export default function ServiceOrderDetail() {
+  const ownScope = useOwnScope();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const toast = useToast();
@@ -905,7 +907,7 @@ export default function ServiceOrderDetail() {
               <span className="flex items-center gap-1 text-emerald-600"><CheckCircle2 size={12} /> Salvo</span>
             )}
           </div>
-          {!selected.invoiced_order_id && CAN_INVOICE_STATUSES.includes(selected.status) && (
+          {!ownScope && !selected.invoiced_order_id && CAN_INVOICE_STATUSES.includes(selected.status) && (
             <Button variant="success" size="md" onClick={openInvoiceModal} iconLeft={<Receipt size={15} />}>Faturar e registrar pagamento</Button>
           )}
         </div>
@@ -960,9 +962,9 @@ export default function ServiceOrderDetail() {
               <div className="bg-red-50 border border-red-200 rounded-lg p-3 space-y-2">
                 <p className="text-[11px] font-semibold text-red-600 flex items-center gap-1.5"><Ban size={13} /> Ordem Cancelada</p>
                 {selected.cancel_reason && <p className="text-[11px] text-red-500 mt-1">Motivo: {selected.cancel_reason}</p>}
-                <Button variant="ghost" size="sm" onClick={() => setShowDiscardModal(true)}>
+                {!ownScope && <Button variant="ghost" size="sm" onClick={() => setShowDiscardModal(true)}>
                   Excluir Ordem de Serviço
-                </Button>
+                </Button>}
               </div>
             ) : isDraft ? (
               <div className="flex items-center gap-2 flex-wrap">
@@ -1026,12 +1028,12 @@ export default function ServiceOrderDetail() {
                         <Button variant="primary" size="sm" onClick={() => changeStatus(next)} className="shrink-0">
                           Avançar para: {STATUS_META[next].label} <ArrowRight size={13} />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setShowCancelModal(true)}>
+                        {!ownScope && <Button variant="ghost" size="sm" onClick={() => setShowCancelModal(true)}>
                           Cancelar Ordem
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setShowDiscardModal(true)}>
+                        </Button>}
+                        {!ownScope && <Button variant="ghost" size="sm" onClick={() => setShowDiscardModal(true)}>
                           Excluir Ordem de Serviço
-                        </Button>
+                        </Button>}
                       </>
                     ) : (
                       <span className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1"><CheckCircle2 size={13} /> Concluída</span>
@@ -1725,7 +1727,7 @@ export default function ServiceOrderDetail() {
             ) : (
               <div className="flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 px-3 text-center text-[10px] font-semibold text-amber-700">Cadastre o e-mail do cliente para enviar a OS.</div>
             )}
-            {!selected.invoiced_order_id && CAN_INVOICE_STATUSES.includes(selected.status) && (
+            {!ownScope && !selected.invoiced_order_id && CAN_INVOICE_STATUSES.includes(selected.status) && (
               <Button variant="success" size="md" onClick={openInvoiceModal} className="justify-center">
                 <Receipt size={14} /> Faturar
               </Button>
@@ -1739,7 +1741,7 @@ export default function ServiceOrderDetail() {
             </Button>
           )}
 
-          {!selected.invoiced_order_id && CAN_INVOICE_STATUSES.includes(selected.status) && (
+          {!ownScope && !selected.invoiced_order_id && CAN_INVOICE_STATUSES.includes(selected.status) && (
             receivable ? (
               <div className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-amber-50 border border-amber-200">
                 <CalendarClock size={13} className="text-amber-600" />
