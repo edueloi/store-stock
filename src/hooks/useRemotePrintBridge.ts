@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { identifyDesktopTerminal, onRealtime } from "../lib/realtime";
 import { getStoredToken } from "../lib/session";
 
+import { fitReceiptText } from "../lib/receiptWidth";
 /**
  * Só faz sentido dentro do app desktop (Electron) já pareado — é o terminal
  * que efetivamente tem uma impressora térmica plugada. No navegador/PWA comum
@@ -64,7 +65,7 @@ export function useRemotePrintBridge() {
         unsubscribe = onRealtime("print:requested", (payload: { role?: string; text?: string; html?: string }) => {
           if (cancelled || !payload?.role || !payload.text) return; // HTML (etiquetas/A4) só o app novo imprime
           if (typeof desktop.printByRole !== "function") return;
-          void desktop.printByRole(payload.role, payload.text);
+          void desktop.printByRole(payload.role, payload.role === "receipt" ? fitReceiptText(payload.text) : payload.text);
         });
         subscribedTerminalUid = state.terminalUid;
       } catch {

@@ -49,6 +49,7 @@ import FiscalCodeLookup from "../components/fiscal/FiscalCodeLookup";
 import { CategoryGlyph } from "../components/categories/CategoryGlyph";
 import { maskBrWhatsapp, WHATSAPP_PLACEHOLDER } from "../lib/phoneBr";
 
+import { printReceiptFitted } from "../lib/receiptWidth";
 type PaymentMethod = "money" | "debit" | "credit" | "pix" | "crediario" | "boleto";
 type CardBrand = "visa" | "master" | "elo" | "amex" | "hiper" | "other";
 
@@ -2226,7 +2227,7 @@ ${buildReceiptFooterHtml(warrantyPolicies)}
   // navegador quando não há app desktop ou nenhuma impressora configurada.
   const printThermalReceipt = async (sale: CompletedSale) => {
     if (window.boxsysDesktop?.printReceipt) {
-      const result = await window.boxsysDesktop.printReceipt(buildThermalText(sale, nfceInvoice));
+      const result = await printReceiptFitted(buildThermalText(sale, nfceInvoice));
       if (result.ok) return;
       setPrintError(result.error || "Falha ao imprimir na impressora térmica.");
       return;

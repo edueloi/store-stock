@@ -1,0 +1,73 @@
+// Impressoras térmicas de 58 mm (ex.: Laranjinha, KNUP) imprimem ~32 colunas, e os
+// cupons são montados em 42 (80 mm). Sem ajuste, cada linha estoura e quebra no
+// papel (traços em duas linhas, CNPJ cortado, valores desalinhados). Aqui o texto
+// é reajustado para a largura da impressora antes de ir para o app desktop.
+const SOURCE_COLS = 42;
+const MARKER = /\[\[(QR|IMG):/;
+
+function wrapWords(text: string, cols: number, indent = 0): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    let w = word;
+    while (w.length > cols - (cur || out.length ? indent : 0)) {
+      const room = cols - (out.length || cur ? indent : 0);
+      if (cur) { out.push(cur); cur = ""; }
+      out.push(" ".repeat(out.length ? indent : 0) + w.slice(0, room));
+      w = w.slice(room);
+    }
+    const lead = out.length ? " ".repeat(indent) : "";
+    if (!cur) cur = lead + w;
+    else if (cur.length + 1 + w.length <= cols) cur += ` ${w}`;
+    else { out.push(cur); cur = " ".repeat(indent) + w; }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function centerLines(text: string, cols: number): string[] {
+  return wrapWords(text, cols).map((l) => " ".repeat(Math.max(0, Math.floor((cols - l.length) / 2))) + l);
+}
+
+function reflowLine(line: string, cols: number): string[] {
+  const raw = line.replace(/\s+$/, "");
+  if (MARKER.test(raw)) return [raw];
+  const trimmed = raw.trim();
+  // Texto centralizado (começa com espaços, sem vãos internos): recentraliza na largura nova
+  if (/^ {2,}\S/.test(raw) && !/\S {2,}\S/.test(trimmed)) return centerLines(trimmed, cols);
+  if (raw.length <= cols) return [raw];
+  // Linhas de traço/igual: só recortam
+  if (/^[=_*.-]+$/.test(trimmed)) return [trimmed[0].repeat(cols)];
+  // Linha "esquerda ... direita": encolhe o vão; se não couber, o valor desce para a linha de baixo, alinhado à direita
+  if (/^\d{3} {2,}\S/.test(raw)) return wrapWords(raw.replace(/^(\d{3}) +/, "$1 "), cols, 4);
+  const m = raw.match(/^(\s*\S(?:.*\S)?) {2,}(\S(?:(?! {2}).)*)$/);
+  if (m) {
+    const [, left, right] = m;
+    if (left.length + 1 + right.length <= cols) return [left + " ".repeat(cols - left.length - right.length) + right];
+    const leftLines = left.length <= cols ? [left] : wrapWords(left.trim(), cols, /^\s*\d{3}\s/.test(left) ? 4 : 0);
+    return [...leftLines, " ".repeat(Math.max(0, cols - right.length)) + right.slice(0, cols)];
+  }
+  return wrapWords(trimmed, cols, /^\d{3}\s/.test(trimmed) ? 4 : 0);
+}
+
+export function reflowReceiptText(text: string, cols: number): string {
+  if (!cols || cols >= SOURCE_COLS) return text;
+  return text.split("\n").flatMap((l) => reflowLine(l, cols)).join("\n");
+}
+
+// A largura é do papel da impressora deste computador, então fica no próprio PC (não por usuário/loja).
+const KEY = "boxsys_receipt_cols";
+export function getReceiptCols(): number {
+  const v = Number(localStorage.getItem(KEY));
+  return v >= 24 && v < SOURCE_COLS ? v : SOURCE_COLS;
+}
+export function setReceiptCols(cols: number) { localStorage.setItem(KEY, String(cols)); }
+
+/** Imprime na térmica do desktop já ajustado à largura configurada (Configurações → Impressora de Comprovantes). */
+export async function printReceiptFitted(text: string): Promise<{ ok: boolean; error?: string }> {
+  const desktop = window.boxsysDesktop;
+  if (!desktop?.printReceipt) return { ok: false, error: "Impressora indisponível." };
+  return desktop.printReceipt(reflowReceiptText(text, getReceiptCols()));
+}
+
+export function fitReceiptText(text: string): string { return reflowReceiptText(text, getReceiptCols()); }

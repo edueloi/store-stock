@@ -1,4 +1,5 @@
 import { PDV_METHODS, setPdvDisabled } from "../../lib/pdvPayments";
+import { getReceiptCols, setReceiptCols } from "../../lib/receiptWidth";
 import { useCnpjLookup } from "../../lib/cnpjLookup";
 import { fiscalDocsFromPolicies, refreshFiscalDocs, type FiscalDocs } from "../../lib/fiscalDocuments";
 import PwaInstallCard from "../../components/PwaInstallCard";
@@ -1279,6 +1280,8 @@ export default function Settings({
   const [printerSize, setPrinterSize] = useState<"58mm" | "80mm" | "A4">(
     "58mm",
   );
+  const [thermalCols, setThermalColsState] = useState<"42" | "32">(() => String(getReceiptCols()) === "32" ? "32" : "42");
+  const setThermalCols = (v: "42" | "32") => { setThermalColsState(v); setReceiptCols(Number(v)); };
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushSaving, setPushSaving] = useState(false);
   const [storePaymentGateways, setStorePaymentGateways] = useState<
@@ -6494,6 +6497,22 @@ export default function Settings({
                         )}
                       </button>
                     ))}
+                  </div>
+                  <div className="max-w-sm space-y-1 pt-1">
+                    <p className="text-[11px] font-semibold text-slate-600 px-1">
+                      Largura do cupom na impressora térmica
+                    </p>
+                    <select
+                      value={thermalCols}
+                      onChange={(e) => setThermalCols(e.target.value as "42" | "32")}
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700"
+                    >
+                      <option value="42">Padrão (80mm / 42 colunas)</option>
+                      <option value="32">Impressora pequena 58mm (32 colunas)</option>
+                    </select>
+                    <p className="text-[10px] text-slate-400 px-1">
+                      Escolha 58mm se o cupom sai com linhas quebradas ou desalinhadas (ex.: Laranjinha, KNUP). Vale só para este computador (app desktop).
+                    </p>
                   </div>
                 </div>
 

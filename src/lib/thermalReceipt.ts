@@ -5,6 +5,7 @@
 import { parsePaymentSegments } from "../../shared/paymentSegments";
 import { buildReceiptFooterText } from "../../shared/receiptFooter";
 import { receiptLogoHtml } from "./receiptLogo";
+import { printReceiptFitted } from "./receiptWidth";
 
 const W = 42;
 
@@ -518,7 +519,7 @@ function printViaIframe(html: string, delay = 400) {
 // impressora configurada — mesmo mecanismo de printThermalReceipt em PDV.tsx.
 export async function printThermalText(text: string, title: string): Promise<{ ok: boolean; error?: string }> {
   if (window.boxsysDesktop?.printReceipt) {
-    const result = await window.boxsysDesktop.printReceipt(text);
+    const result = await printReceiptFitted(text);
     return result;
   }
   // Sem o app desktop não há comando de QR Code: mostra o endereço da consulta no lugar do marcador [[QR:...]]

@@ -14,6 +14,7 @@ import SendReportWhatsappModal from "../../components/reports/SendReportWhatsapp
 import { Tenant } from "../../types";
 import RelatorioFinanceiroPageTour, { RELATORIO_FINANCEIRO_PAGE_TOUR_EVENTS, type RelatorioFinanceiroPageTourHandle } from "../../components/onboarding/RelatorioFinanceiroPageTour";
 
+import { printReceiptFitted } from "../../lib/receiptWidth";
 // ── types (espelham backend/controllers/financial-reports.controller.ts) ─────
 type PmKey = "money" | "pix" | "debit" | "credit";
 type OrigemKey = "produtos" | "servicos" | "mista";
@@ -726,7 +727,7 @@ export default function RelatorioFinanceiro() {
     receipt += `${rule}\n\n\n`;
 
     if (window.boxsysDesktop?.printReceipt) {
-      window.boxsysDesktop.printReceipt(receipt).catch(() => {});
+      printReceiptFitted(receipt).catch(() => {});
       return;
     }
     const iframe = document.createElement("iframe");
