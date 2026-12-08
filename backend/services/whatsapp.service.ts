@@ -3251,12 +3251,44 @@ export async function sendDailySalesReport(tenantId: number, reference = new Dat
   const total = Number(agg._sum.total_amount ?? 0);
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
   const dateLabel = local.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  // Crediário (fiado) recebido no dia: não é venda nova, então não entra no total acima — vai num
+  // bloco separado, por cliente, com a forma de pagamento e o que ainda resta da dívida.
+  const debtPayments = await prisma.customerDebtPayment.findMany({
+    where: { tenant_id: tenantId, paid_at: { gte: dayStart, lt: dayEnd }, NOT: { payment_method: "discount" } },
+    select: {
+      amount: true, payment_method: true,
+      debt: { select: { id: true, amount: true, amount_paid: true, customer: { select: { name: true } } } },
+    },
+    orderBy: { paid_at: "asc" },
+  });
+  const METHOD_LABEL: Record<string, string> = { money: "dinheiro", pix: "PIX", debit: "débito", credit: "crédito", boleto: "boleto", crediario: "crediário" };
+  const byCustomer = new Map<string, { received: number; methods: Set<string>; debts: Map<number, number> }>();
+  let debtTotal = 0;
+  for (const p of debtPayments) {
+    const amount = Number(p.amount) || 0;
+    debtTotal += amount;
+    const name = p.debt.customer?.name?.trim() || "Cliente";
+    const entry = byCustomer.get(name) ?? { received: 0, methods: new Set<string>(), debts: new Map<number, number>() };
+    entry.received += amount;
+    entry.methods.add(METHOD_LABEL[p.payment_method ?? "money"] ?? (p.payment_method ?? "dinheiro"));
+    entry.debts.set(p.debt.id, Math.max(0, Number(p.debt.amount) - Number(p.debt.amount_paid)));
+    byCustomer.set(name, entry);
+  }
+  const debtLines: string[] = [];
+  if (byCustomer.size > 0) {
+    debtLines.push("", `🤝 *Crediário recebido: ${formatMoney(debtTotal)}*`);
+    for (const [name, e] of byCustomer) {
+      const remaining = [...e.debts.values()].reduce((s, v) => s + v, 0);
+      debtLines.push(`• ${name}: ${formatMoney(e.received)} (${[...e.methods].join(" + ")})${remaining > 0 ? ` — resta ${formatMoney(remaining)}` : " — quitado"}`);
+    }
+  }
   const text = [
     `📊 *Vendas do dia — ${tenant?.name ?? "Loja"}*`,
     `📅 ${dateLabel}`,
     "",
     `💰 *${formatMoney(total)}*`,
     `🧾 ${agg._count} venda${agg._count === 1 ? "" : "s"}`,
+    ...debtLines,
   ].join("\n");
 
   try {
