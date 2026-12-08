@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
+import { getOwnScope } from "../utils/own-scope";
 import { computeCurrentValue } from "./goals.controller";
 
 function getTenantId(req: Request) {
@@ -9,8 +10,9 @@ function getTenantId(req: Request) {
 
 export async function listSellers(req: Request, res: Response) {
   try {
+    const scope = await getOwnScope(req);
     const sellers = await prisma.seller.findMany({
-      where: { tenant_id: getTenantId(req) },
+      where: { tenant_id: getTenantId(req), ...(scope?.kind === "seller" ? { id: scope.id } : scope ? { id: -1 } : {}) },
       orderBy: { name: "asc" },
     });
     res.json(sellers);
@@ -51,6 +53,7 @@ export async function createSeller(req: Request, res: Response) {
         is_active:       req.body.is_active ?? true,
         notes:           req.body.notes    || null,
         user_id:         userId,
+        restrict_to_own: req.body.restrict_to_own === true,
       },
     });
     res.json(seller);
@@ -87,6 +90,7 @@ export async function updateSeller(req: Request, res: Response) {
         is_active:       req.body.is_active ?? existing.is_active,
         notes:           req.body.notes    || null,
         user_id:         userId,
+        restrict_to_own: req.body.restrict_to_own !== undefined ? req.body.restrict_to_own === true : existing.restrict_to_own,
       },
     });
     res.json(seller);
@@ -119,8 +123,9 @@ export async function getSellerStats(req: Request, res: Response) {
     const start = new Date(y, m - 1, 1);
     const end   = new Date(y, m, 1);
 
+    const scope = await getOwnScope(req);
     const sellers = await prisma.seller.findMany({
-      where: { tenant_id: tenantId },
+      where: { tenant_id: tenantId, ...(scope?.kind === "seller" ? { id: scope.id } : scope ? { id: -1 } : {}) },
       orderBy: { name: "asc" },
     });
 

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
+import { getOwnScope } from "../utils/own-scope";
 
 function getTenantId(req: Request) {
   return (req as AuthenticatedRequest).user.tenantId;
@@ -31,12 +32,13 @@ function commissionOf(type: string, value: number, base: number) {
 export async function listServiceCommissions(req: Request, res: Response) {
   try {
     const tenantId = getTenantId(req);
-    const role = parseRole(req.query.role);
+    const scope = await getOwnScope(req);
+    const role = scope ? scope.kind : parseRole(req.query.role);
     if (!role) { res.status(400).json({ error: "role inválido" }); return; }
     const from = req.query.from ? new Date(`${String(req.query.from)}T00:00:00`) : null;
     const to = req.query.to ? new Date(`${String(req.query.to)}T23:59:59.999`) : null;
     const range = from || to ? { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } : null;
-    const person = String(req.query.person ?? "all"); // all | none | <id>
+    const person = scope ? String(scope.id) : String(req.query.person ?? "all"); // all | none | <id>
     const personField = role === "technician" ? "technician_id" : "seller_id";
 
     const orders = await prisma.serviceOrder.findMany({

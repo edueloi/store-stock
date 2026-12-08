@@ -6,6 +6,7 @@ import {
 import { motion } from "motion/react";
 import { cn } from "../../lib/utils";
 import { Button, Input, Textarea, Select, Switch, Modal, ModalFooter, Badge, EmptyState, IconButton, ContentCard, SectionTitle } from "../../components/ui";
+import { useOwnScope } from "../../lib/useOwnScope";
 import ServiceCommissions from "../../components/ServiceCommissions";
 import TechniciansPageTour, { TECHNICIANS_PAGE_TOUR_EVENTS, type TechniciansPageTourHandle } from "../../components/onboarding/TechniciansPageTour";
 
@@ -20,6 +21,7 @@ interface Technician {
   notes?: string;
   created_at: string;
   user_id?: number | null;
+  restrict_to_own?: boolean;
   service_commission_type?: "percent" | "fixed";
   service_commission_value?: number;
 }
@@ -39,13 +41,14 @@ const authH = () => ({
 });
 
 const emptyForm = (): Omit<Technician, "id" | "created_at"> => ({
-  name: "", phone: "", document: "", is_active: true, notes: "", user_id: null,
+  name: "", phone: "", document: "", is_active: true, notes: "", user_id: null, restrict_to_own: false,
   service_commission_type: "percent", service_commission_value: 0,
 });
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function Technicians() {
+  const ownScope = useOwnScope();
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [loading, setLoading]         = useState(true);
   const [search, setSearch]           = useState("");
@@ -85,7 +88,7 @@ export default function Technicians() {
     setEditing(t);
     setForm({
       name: t.name, phone: t.phone ?? "", document: t.document ?? "",
-      is_active: t.is_active, notes: t.notes ?? "", user_id: t.user_id ?? null,
+      is_active: t.is_active, notes: t.notes ?? "", user_id: t.user_id ?? null, restrict_to_own: !!t.restrict_to_own,
       service_commission_type: t.service_commission_type ?? "percent",
       service_commission_value: Number(t.service_commission_value ?? 0),
     });
@@ -157,6 +160,15 @@ export default function Technicians() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [technicians]);
+
+  if (ownScope && ownScope.kind === "technician") {
+    return (
+      <div className="space-y-4">
+        <SectionTitle title="Minha comissão" icon={Wrench} description={"Olá, " + ownScope.name + ". Acompanhe as suas ordens de serviço e as suas comissões."} />
+        <ServiceCommissions role="technician" readOnly />
+      </div>
+    );
+  }
 
   return (
     <div data-tour="technicians-page" className="space-y-4">
@@ -346,6 +358,12 @@ export default function Technicians() {
               <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
             ))}
           </Select>
+          {form.user_id ? (
+            <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-700">
+              <input type="checkbox" className="mt-0.5" checked={!!form.restrict_to_own} onChange={(e) => setForm((f) => ({ ...f, restrict_to_own: e.target.checked }))} />
+              <span><strong>Ver somente o que é meu</strong><br />Se este usuário não for administrador, ele passa a ver só as ordens de serviço atribuídas a ele e as próprias comissões, e só consegue acompanhar e executar (andamento, checklist, fotos). Os menus que ele pode abrir continuam definidos em Configurações → Equipe.</span>
+            </label>
+          ) : null}
 
           <div className="rounded-lg border border-slate-200 p-3">
             <p className="mb-2 text-[12px] font-semibold text-slate-700">Comissão sobre serviços (Ordens de Serviço)</p>

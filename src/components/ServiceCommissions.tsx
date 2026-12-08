@@ -35,7 +35,7 @@ const STATUS_LABEL: Record<string, string> = { finalizado: "Finalizada", nota_em
  * A regra padrão fica no cadastro (% ou valor fixo); aqui dá para ajustar uma O.S. específica,
  * vincular quem executou/vendeu e marcar as comissões como pagas.
  */
-export default function ServiceCommissions({ role }: { role: Role }) {
+export default function ServiceCommissions({ role, readOnly = false }: { role: Role; readOnly?: boolean }) {
   const label = role === "technician" ? "técnico" : "vendedor";
   const plural = role === "technician" ? "técnicos" : "vendedores";
   const [period, setPeriod] = useState<ListPeriod>("month");
@@ -53,9 +53,10 @@ export default function ServiceCommissions({ role }: { role: Role }) {
   const choosePeriod = (p: ListPeriod) => { setPeriod(p); const r = presetRange(p); setFrom(r.from); setTo(r.to); };
 
   useEffect(() => {
+    if (readOnly) return;
     fetch(role === "technician" ? "/api/technicians" : "/api/sellers", { headers: authH() })
       .then((r) => r.json()).then((d) => setPeople(Array.isArray(d) ? d : [])).catch(() => {});
-  }, [role]);
+  }, [role, readOnly]);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -113,7 +114,7 @@ export default function ServiceCommissions({ role }: { role: Role }) {
   const toggle = (id: number) => setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allSelected = payable.length > 0 && payable.every((r) => selected.has(r.id));
 
-  const personSelect = (r: Row) => (
+  const personSelect = (r: Row) => readOnly ? <span className="text-slate-700">{r.person_name ?? "—"}</span> : (
     <Select size="sm" aria-label="Vincular" value={r.person_id ?? ""} disabled={busy} onChange={(ev) => linkPerson(r, ev.target.value)}>
       <option value="">— sem {label} —</option>
       {people.filter((p) => p.is_active !== false || p.id === r.person_id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -122,6 +123,7 @@ export default function ServiceCommissions({ role }: { role: Role }) {
 
   const ruleEditor = (r: Row) => {
     if (!r.person_id) return <span className="text-slate-400">—</span>;
+    if (readOnly) return <span className="text-slate-700">{r.rule_type === "fixed" ? money(r.rule_value) : `${String(r.rule_value).replace(".", ",")}%`}</span>;
     const e = edits[r.id];
     const type = e?.type ?? r.rule_type;
     const value = e?.value ?? String(r.rule_value).replace(".", ",");
@@ -162,13 +164,13 @@ export default function ServiceCommissions({ role }: { role: Role }) {
     <div className="space-y-3">
       <FilterLine>
         <FilterLineSection grow>
-          <FilterLineItem minWidth={200}>
+          {!readOnly && <FilterLineItem minWidth={200}>
             <Select size="sm" aria-label={`Filtrar por ${label}`} value={person} onChange={(e) => setPerson(e.target.value)}>
               <option value="all">Todos os {plural}</option>
               <option value="none">Sem {label} vinculado</option>
               {people.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
             </Select>
-          </FilterLineItem>
+          </FilterLineItem>}
           <FilterLineSegmented value={period} onChange={(v) => choosePeriod(v as ListPeriod)} options={PERIOD_OPTIONS} />
           <FilterLineDateRange from={from} to={to}
             onFromChange={(v) => { setFrom(v); setPeriod("custom"); }}
@@ -190,11 +192,13 @@ export default function ServiceCommissions({ role }: { role: Role }) {
         ))}
       </div>
 
-      <p className="text-[11px] text-slate-500">
+      {readOnly ? (
+        <p className="text-[11px] text-slate-500">Aqui aparecem só as suas ordens de serviço concluídas e a comissão de cada uma. Valores e pagamento são definidos pelo administrador.</p>
+      ) : <p className="text-[11px] text-slate-500">
         A comissão é calculada sobre o <strong>valor do serviço</strong> (sem peças, já com o desconto da O.S.) das ordens
         finalizadas, com nota emitida ou entregues. A regra padrão é a do cadastro; você pode ajustar uma O.S. específica
         (% ou valor fixo) e vincular o {label} nas ordens que ficaram sem ninguém.
-      </p>
+      </p>}
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>}
 
@@ -227,7 +231,7 @@ export default function ServiceCommissions({ role }: { role: Role }) {
               <div key={r.id} className="rounded-lg border border-slate-200 bg-white p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-start gap-2">
-                    {r.person_id && r.commission > 0 && (
+                    {!readOnly && r.person_id && r.commission > 0 && (
                       <input type="checkbox" className="mt-0.5" aria-label={"Selecionar O.S. " + r.number} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                     )}
                     <div className="min-w-0">
@@ -261,8 +265,8 @@ export default function ServiceCommissions({ role }: { role: Role }) {
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-zinc-50 text-left text-[11px] font-semibold text-slate-500">
-                  <th className="w-8 px-3 py-2"><input type="checkbox" aria-label="Selecionar todas" checked={allSelected}
-                    onChange={() => setSelected(allSelected ? new Set() : new Set(payable.map((r) => r.id)))} /></th>
+                  <th className="w-8 px-3 py-2">{!readOnly && <input type="checkbox" aria-label="Selecionar todas" checked={allSelected}
+                    onChange={() => setSelected(allSelected ? new Set() : new Set(payable.map((r) => r.id)))} />}</th>
                   <th className="px-3 py-2">O.S.</th>
                   <th className="px-3 py-2">Cliente</th>
                   <th className="px-3 py-2">Data</th>
@@ -277,7 +281,7 @@ export default function ServiceCommissions({ role }: { role: Role }) {
                 {rows.map((r) => (
                   <tr key={r.id} className="align-middle hover:bg-slate-50/60">
                     <td className="px-3 py-2">
-                      {r.person_id && r.commission > 0 && <input type="checkbox" aria-label={"Selecionar O.S. " + r.number} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />}
+                      {!readOnly && r.person_id && r.commission > 0 && <input type="checkbox" aria-label={"Selecionar O.S. " + r.number} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />}
                     </td>
                     <td className="px-3 py-2 font-semibold text-slate-800">#{r.number}</td>
                     <td className="px-3 py-2">

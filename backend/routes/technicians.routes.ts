@@ -5,10 +5,12 @@ import {
   updateTechnician,
   deleteTechnician,
 } from "../controllers/technicians.controller";
+import { blockWritesWhenRestricted } from "../utils/own-scope";
 import { authenticateToken } from "../middlewares/auth.middleware";
 
 const router = Router();
 router.use(authenticateToken);
+router.use(blockWritesWhenRestricted);
 
 router.get("/",       listTechnicians);
 router.post("/",       createTechnician);

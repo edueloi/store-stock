@@ -1071,6 +1071,8 @@ model Seller {
   // abre o PDV, o vendedor já vem pré-selecionado automaticamente (PDV.tsx e
   // PDVStandalone.tsx), sem precisar escolher manualmente toda vez.
   user_id         Int?     @unique
+  // Quando ligado e o usuário vinculado NÃO é admin, ele só enxerga as próprias O.S. e comissões.
+  restrict_to_own Boolean @default(false)
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
@@ -1100,6 +1102,8 @@ model Technician {
   service_commission_value Decimal @default(0) @db.Decimal(10, 2)
   // Mesmo vínculo de login que Seller.user_id — ver comentário acima.
   user_id    Int?     @unique
+  // Quando ligado e o usuário vinculado NÃO é admin, ele só enxerga as próprias O.S. e comissões.
+  restrict_to_own Boolean @default(false)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 

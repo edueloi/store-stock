@@ -12,6 +12,7 @@ import Combobox, { type ComboboxOption } from "../../components/ui/Combobox";
 import { onRealtime } from "../../lib/realtime";
 import { PERIOD_OPTIONS, inPeriod, presetRange, type ListPeriod } from "../../lib/listPeriod";
 import ServiceOrdersPageTour, { type ServiceOrdersPageTourHandle } from "../../components/onboarding/ServiceOrdersPageTour";
+import { useOwnScope } from "../../lib/useOwnScope";
 import {
   ServiceOrder,
   Seller,
@@ -42,6 +43,7 @@ const STATUS_BADGE: Record<SOStatus, BadgeColor> = {
 };
 
 export default function ServiceOrders() {
+  const ownScope = useOwnScope();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
@@ -262,14 +264,14 @@ export default function ServiceOrders() {
         icon={Wrench}
         action={
           <>
-            <Button
+            {!ownScope && <Button
               size="sm"
               data-tour="service-orders-new-btn"
               iconLeft={<Plus size={14} />}
               onClick={() => navigate("/admin/ordens-servico/novo")}
             >
               Nova Ordem de Serviço
-            </Button>
+            </Button>}
             <Button
               size="sm"
               variant="outline"

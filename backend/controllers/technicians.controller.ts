@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
+import { getOwnScope } from "../utils/own-scope";
 
 function getTenantId(req: Request) {
   return (req as AuthenticatedRequest).user.tenantId;
@@ -8,8 +9,9 @@ function getTenantId(req: Request) {
 
 export async function listTechnicians(req: Request, res: Response) {
   try {
+    const scope = await getOwnScope(req);
     const technicians = await prisma.technician.findMany({
-      where: { tenant_id: getTenantId(req) },
+      where: { tenant_id: getTenantId(req), ...(scope?.kind === "technician" ? { id: scope.id } : scope ? { id: -1 } : {}) },
       orderBy: { name: "asc" },
     });
     res.json(technicians);
@@ -46,6 +48,7 @@ export async function createTechnician(req: Request, res: Response) {
         is_active: req.body.is_active ?? true,
         notes:     req.body.notes    || null,
         user_id:   userId,
+        restrict_to_own: req.body.restrict_to_own === true,
         service_commission_type:  req.body.service_commission_type === "fixed" ? "fixed" : "percent",
         service_commission_value: Math.max(0, Number(req.body.service_commission_value) || 0),
       },
@@ -80,6 +83,7 @@ export async function updateTechnician(req: Request, res: Response) {
         is_active: req.body.is_active ?? existing.is_active,
         notes:     req.body.notes    || null,
         user_id:   userId,
+        restrict_to_own: req.body.restrict_to_own !== undefined ? req.body.restrict_to_own === true : existing.restrict_to_own,
         service_commission_type:  req.body.service_commission_type !== undefined ? (req.body.service_commission_type === "fixed" ? "fixed" : "percent") : existing.service_commission_type,
         service_commission_value: req.body.service_commission_value !== undefined ? Math.max(0, Number(req.body.service_commission_value) || 0) : existing.service_commission_value,
       },

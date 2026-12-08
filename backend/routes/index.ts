@@ -22,6 +22,8 @@ import tenantRoutes from "./tenant.routes";
 import uploadRoutes from "./upload.routes";
 import preferencesRoutes from "./preferences.routes";
 import quotesRoutes from "./quotes.routes";
+import { authenticateToken } from "../middlewares/auth.middleware";
+import { getOwnScope } from "../utils/own-scope";
 import sellersRoutes from "./sellers.routes";
 import techniciansRoutes from "./technicians.routes";
 import serviceCommissionsRoutes from "./service-commissions.routes";
@@ -70,6 +72,8 @@ export function registerRoutes(app: Express) {
   app.use("/api/internal/sync", internalSyncRoutes); // grafica-system (token próprio, desligado sem SYNC_TOKEN)
   app.use("/api/public", publicRoutes);
   app.use("/api/auth", authRoutes);
+  // Diz ao painel se o usuário logado está restrito às próprias O.S./comissões (técnico/vendedor com "ver só o meu").
+  app.get("/api/me/scope", authenticateToken, async (req, res) => { res.json(await getOwnScope(req)); });
   app.use("/api/products", productsRoutes);
   app.use("/api/categories", categoriesRoutes);
   app.use("/api/orders", ordersRoutes);

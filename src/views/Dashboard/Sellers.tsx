@@ -20,6 +20,7 @@ import {
   daysLeft,
   defaultDates,
 } from "../../lib/goals";
+import { useOwnScope } from "../../lib/useOwnScope";
 import ServiceCommissions from "../../components/ServiceCommissions";
 import SellersPageTour, { SELLERS_PAGE_TOUR_EVENTS, type SellersPageTourHandle } from "../../components/onboarding/SellersPageTour";
 
@@ -38,6 +39,7 @@ interface Seller {
   notes?: string;
   created_at: string;
   user_id?: number | null;
+  restrict_to_own?: boolean;
 }
 
 interface TeamUser {
@@ -100,7 +102,7 @@ const MEDAL_ICONS = [
 const emptyForm = (): Omit<Seller, "id" | "created_at"> => ({
   name: "", email: "", phone: "", document: "",
   commission_rate: 0, service_commission_type: "percent", service_commission_value: 0,
-  is_active: true, notes: "", user_id: null,
+  is_active: true, notes: "", user_id: null, restrict_to_own: false,
 });
 
 const emptyGoalForm = () => ({
@@ -132,6 +134,7 @@ const RANKING_TABS = [
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function Sellers() {
+  const ownScope = useOwnScope();
   const now = new Date();
   const [tab, setTab]             = useState<SellersTab>("ranking");
   const [stats, setStats]         = useState<SellerStats[]>([]);
@@ -229,7 +232,7 @@ export default function Sellers() {
       document: s.document ?? "", commission_rate: Number(s.commission_rate),
       service_commission_type: s.service_commission_type ?? "percent",
       service_commission_value: Number(s.service_commission_value ?? 0),
-      is_active: s.is_active, notes: s.notes ?? "", user_id: s.user_id ?? null,
+      is_active: s.is_active, notes: s.notes ?? "", user_id: s.user_id ?? null, restrict_to_own: !!s.restrict_to_own,
     });
     setShowModal(true);
   };
@@ -418,6 +421,15 @@ export default function Sellers() {
   const activeSellers   = stats.filter((s) => s.is_active).length;
 
   // ─────────────────────────────────────────────────────────────────────────
+
+  if (ownScope && ownScope.kind === "seller") {
+    return (
+      <div className="space-y-4">
+        <SectionTitle title="Minha comissão" icon={Users} description={"Olá, " + ownScope.name + ". Acompanhe as suas ordens de serviço e as suas comissões."} />
+        <ServiceCommissions role="seller" readOnly />
+      </div>
+    );
+  }
 
   return (
     <div data-tour="sellers-page" className="space-y-4">
@@ -1051,6 +1063,12 @@ export default function Sellers() {
               <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
             ))}
           </Select>
+          {form.user_id ? (
+            <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-700">
+              <input type="checkbox" className="mt-0.5" checked={!!form.restrict_to_own} onChange={(e) => setForm((f) => ({ ...f, restrict_to_own: e.target.checked }))} />
+              <span><strong>Ver somente o que é meu</strong><br />Se este usuário não for administrador, ele passa a ver só as ordens de serviço em que é o vendedor e as próprias comissões, e só consegue acompanhar e executar (andamento, checklist, fotos). Os menus que ele pode abrir continuam definidos em Configurações → Equipe.</span>
+            </label>
+          ) : null}
 
           {/* Comissão */}
           <Input

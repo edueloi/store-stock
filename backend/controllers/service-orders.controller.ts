@@ -8,6 +8,7 @@ import { computeMeasuredPrice } from "../utils/measurePricing";
 import { decrementProductStock, returnProductStock } from "../utils/stock-adjust";
 import { resolveVariationSelection, VariationError } from "../utils/variation-selection";
 import { glassTablePrice, pieceCut, pieceExtrasTotal, pieceSummary, resolveExtrasFromCatalog, sanitizePieceSpec, type GlassExtra, type GlassPriceRow } from "../utils/glassPieces";
+import { getOwnScope, ownOrderWhere } from "../utils/own-scope";
 import { canMoveToStage, syncLinkedStatus } from "../utils/stage-permissions";
 import { getWorkflowStagesForTenant } from "../utils/workflow-stages";
 import { cancelarNfce } from "../services/nfce/cancelar";
@@ -188,8 +189,9 @@ export async function listServiceOrders(req: Request, res: Response) {
   try {
     const tenantId = getTenantId(req);
     const status = req.query.status as string | undefined;
+    const scope = await getOwnScope(req);
     const orders = await prisma.serviceOrder.findMany({
-      where: { tenant_id: tenantId, ...(status ? { status } : {}), AND: await issuerClause(req, tenantId) },
+      where: { tenant_id: tenantId, ...(status ? { status } : {}), ...(scope ? ownOrderWhere(scope) : {}), AND: await issuerClause(req, tenantId) },
       include: SERVICE_ORDER_INCLUDE,
       orderBy: { created_at: "desc" },
     });
