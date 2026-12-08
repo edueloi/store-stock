@@ -543,7 +543,26 @@ export async function getCashSessionDetail(req: Request, res: Response) {
       return;
     }
 
-    res.json(session);
+    // Crediário (fiado) recebido durante esta sessão: não é venda, então não está em `orders`; vai à parte
+    // pra lista do fechamento mostrar quem pagou, quanto, como e quanto ainda resta da dívida.
+    const debtRows = await prisma.customerDebtPayment.findMany({
+      where: { tenant_id: tenantId, cash_session_id: id, NOT: { payment_method: "discount" } },
+      select: {
+        id: true, amount: true, payment_method: true, paid_at: true,
+        debt: { select: { amount: true, amount_paid: true, customer: { select: { name: true } } } },
+      },
+      orderBy: { paid_at: "asc" },
+    });
+    const debt_payments = debtRows.map((p) => ({
+      id: p.id,
+      amount: Number(p.amount),
+      payment_method: p.payment_method || "money",
+      paid_at: p.paid_at,
+      customer_name: p.debt.customer?.name ?? "Cliente",
+      remaining: Math.max(0, Math.round((Number(p.debt.amount) - Number(p.debt.amount_paid)) * 100) / 100),
+    }));
+
+    res.json({ ...session, debt_payments });
   } catch (err) {
     console.error("[getCashSessionDetail] error:", err);
     res.status(500).json({ error: "Falha ao buscar sessão de caixa" });

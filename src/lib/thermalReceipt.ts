@@ -325,14 +325,42 @@ export async function buildCashCloseFullReceiptText(
 }
 
 /** Cupom completo (resumo de caixa + vendas) a partir do detalhe da sessão — usado no fechamento e na reimpressão. */
+export interface CashCloseDebtPayment {
+  amount: number | string;
+  payment_method?: string | null;
+  customer_name?: string | null;
+  remaining?: number | string | null;
+}
+
+// Bloco de CREDIÁRIO RECEBIDO: quem pagou fiado nesta sessão, quanto, como e o que ainda resta.
+// Fica separado das vendas (não é venda nova), mas dentro do mesmo cupom do fechamento.
+export function buildCashCloseDebtText(payments: CashCloseDebtPayment[], pmLabel: Record<string, string>): string {
+  if (!payments.length) return "";
+  let text = `${thermalThin}\n${thermalCenter("CREDIARIO RECEBIDO")}\n${thermalThin}\n`;
+  let total = 0;
+  payments.forEach((p) => {
+    const amount = Number(p.amount) || 0;
+    total += amount;
+    text += thermalRow(String(p.customer_name || "Cliente"), `R$ ${thermalMoney(amount)}`) + "\n";
+    const remaining = Number(p.remaining) || 0;
+    text += `  ${pmLabel[p.payment_method || "money"] ?? p.payment_method}${remaining > 0 ? ` - resta R$ ${thermalMoney(remaining)}` : " - quitado"}\n`;
+  });
+  text += `${thermalRule}\n`;
+  text += thermalRow(`TOTAL CREDIARIO (${payments.length})`, `R$ ${thermalMoney(total)}`) + "\n";
+  return text + `${thermalRule}\n\n\n`;
+}
+
+/** Cupom completo (resumo de caixa + vendas + crediário recebido) a partir do detalhe da sessão. */
 export function buildCashCloseReceiptFromDetail(
   tenantName: string,
   operatorName: string,
-  detail: CashCloseReceiptSession & { orders?: CashCloseSalesOrder[] },
+  detail: CashCloseReceiptSession & { orders?: CashCloseSalesOrder[]; debt_payments?: CashCloseDebtPayment[] },
   pmLabel: Record<string, string>,
 ): string {
   const base = buildCashCloseReceiptText(tenantName, operatorName, detail, pmLabel).replace(/\n+$/, "\n");
-  return base + buildCashCloseSalesText(Array.isArray(detail.orders) ? detail.orders : [], pmLabel);
+  const sales = buildCashCloseSalesText(Array.isArray(detail.orders) ? detail.orders : [], pmLabel);
+  const debt = buildCashCloseDebtText(Array.isArray(detail.debt_payments) ? detail.debt_payments : [], pmLabel);
+  return base + sales + debt;
 }
 
 export interface OrderReceiptTenant {

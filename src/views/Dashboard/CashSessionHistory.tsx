@@ -121,8 +121,18 @@ interface CashSessionOrder {
   items: CashSessionOrderItem[];
 }
 
+interface CashSessionDebtPayment {
+  id: number;
+  amount: number;
+  payment_method: string;
+  paid_at: string;
+  customer_name: string;
+  remaining: number;
+}
+
 interface CashSessionDetail extends CashSession {
   orders: CashSessionOrder[];
+  debt_payments?: CashSessionDebtPayment[];
 }
 
 // Dia local (YYYY-MM-DD) de um instante ISO. O relatório recorta pelo dia da VENDA, não pelo dia em que a
@@ -1528,6 +1538,30 @@ ${reportFooterHtml(identity)}`;
                     </div>
                   );
                 })()}
+
+                {(detail.debt_payments?.length ?? 0) > 0 && (
+                  <div className="rounded-lg border border-emerald-200 overflow-hidden">
+                    <p className="flex items-center justify-between px-3 py-2 bg-emerald-50 border-b border-emerald-100 text-[11px] text-emerald-800">
+                      <span className="font-semibold">Crediário recebido nesta sessão</span>
+                      <span className="font-mono font-semibold">{money(detail.debt_payments!.reduce((s, p) => s + p.amount, 0))}</span>
+                    </p>
+                    <table className="w-full text-[11px]">
+                      <tbody>
+                        {detail.debt_payments!.map((p) => (
+                          <tr key={p.id} className="border-t border-slate-100 first:border-t-0">
+                            <td className="px-3 py-2">
+                              <p className="font-semibold text-slate-700">{p.customer_name}</p>
+                              <p className="text-[10px] text-slate-400">
+                                {PM_LABEL[p.payment_method] ?? p.payment_method} · {p.remaining > 0 ? `resta ${money(p.remaining)}` : "quitado"}
+                              </p>
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-700">{money(p.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
                 {detail.status === "closed" && detail.payment_breakdown && (
                   <div className="rounded-lg border border-slate-200 overflow-hidden">
