@@ -5,6 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const iconv = require("iconv-lite");
+const { fitReceiptText } = require("./receipt-fit.cjs");
 
 const execAsync = promisify(exec);
 
@@ -208,7 +209,7 @@ async function testUsbConnection(config) {
 
 async function printReceiptUsb(text, config) {
   try {
-    const encoded = buildReceiptBytes(text);
+    const encoded = buildReceiptBytes(fitReceiptText(text, config.paperCols));
     // Avanço generoso antes do corte — sem isso a lâmina corta em cima da última
     // linha impressa em impressoras que não avançam papel sozinhas antes do GS V.
     const feed = Buffer.from("\n\n\n\n\n", "ascii");
@@ -241,6 +242,7 @@ async function testConnection(config) {
 }
 
 async function printReceipt(text, config) {
+  text = fitReceiptText(text, config.paperCols);
   if (config.transport === "usb") return printReceiptUsb(text, config);
   try {
     const printer = buildPrinter(config);

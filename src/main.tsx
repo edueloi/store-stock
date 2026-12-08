@@ -5,6 +5,7 @@ import { ErrorBoundary } from './ErrorBoundary.tsx';
 import IssuerChooserHost from './components/IssuerChooserHost.tsx';
 import { installIssuerFetch } from './lib/issuerView';
 import { startReceiptLogoSync } from './lib/receiptLogo';
+import { startReceiptWidthSync } from './lib/receiptWidth';
 import { isStaleChunkError, reloadForNewVersion } from './lib/staleChunk';
 import { startPwaInstallCapture } from './lib/pwaInstall';
 import './index.css';
@@ -16,6 +17,7 @@ startPwaInstallCapture();
 installIssuerFetch();
 // Logo da loja nas notinhas térmicas (app desktop): mantém o desktop atualizado com a opção "Exibir logo nas notinhas".
 startReceiptLogoSync();
+startReceiptWidthSync();
 
 // Após um deploy, abas abertas podem apontar para arquivos da versão anterior: recarrega sozinho para pegar a versão nova
 // (no máximo uma vez a cada 30 s — antes era UMA vez por aba, e no deploy seguinte o cliente via a tela de erro).

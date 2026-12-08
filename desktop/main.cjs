@@ -388,11 +388,13 @@ function openPrinterConfigWindow() {
     return;
   }
   printerConfigWindow = new BrowserWindow({
-    width: 480,
-    height: 760,
-    resizable: false,
+    width: 900,
+    height: 680,
+    minWidth: 760,
+    minHeight: 520,
+    resizable: true,
     minimizable: false,
-    maximizable: false,
+    maximizable: true,
     parent: mainWindow,
     modal: false,
     title: "Configurar Impressoras",

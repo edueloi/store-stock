@@ -57,8 +57,10 @@ export function reflowReceiptText(text: string, cols: number): string {
 
 // A largura é do papel da impressora deste computador, então fica no próprio PC (não por usuário/loja).
 const KEY = "boxsys_receipt_cols";
+let printerCols = 0; // largura da impressora de cupom cadastrada em "Configurar Impressoras" (fica no servidor)
 export function getReceiptCols(): number {
-  const v = Number(localStorage.getItem(KEY));
+  if (printerCols >= 24 && printerCols < SOURCE_COLS) return printerCols;
+  const v =Number(localStorage.getItem(KEY));
   return v >= 24 && v < SOURCE_COLS ? v : SOURCE_COLS;
 }
 export function setReceiptCols(cols: number) { localStorage.setItem(KEY, String(cols)); }
@@ -71,3 +73,25 @@ export async function printReceiptFitted(text: string): Promise<{ ok: boolean; e
 }
 
 export function fitReceiptText(text: string): string { return reflowReceiptText(text, getReceiptCols()); }
+
+async function loadPrinterCols() {
+  try {
+    const res = await window.boxsysDesktop?.listPrinters?.();
+    const list = res?.printers ?? [];
+    const p = list.find((x) => x.role === "receipt" && x.is_default) ?? list.find((x) => x.role === "receipt");
+    printerCols = Number((p?.config as { paperCols?: number } | undefined)?.paperCols) || 0;
+  } catch { /* sem terminal vinculado: vale a opção local */ }
+}
+
+/** Mantém a largura em dia: ao abrir, depois do login e quando a janela volta ao foco. */
+export function startReceiptWidthSync() {
+  if (!window.boxsysDesktop?.listPrinters) return;
+  let lastToken: string | null = null;
+  const tick = () => {
+    const token = localStorage.getItem("token");
+    if (token && token !== lastToken) { lastToken = token; void loadPrinterCols(); }
+  };
+  tick();
+  window.setInterval(tick, 15000);
+  window.addEventListener("focus", () => void loadPrinterCols());
+}
