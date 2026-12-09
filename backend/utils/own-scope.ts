@@ -70,3 +70,18 @@ export async function blockWritesWhenRestricted(req: Request, res: Response, nex
     res.status(500).json({ error: "Falha ao validar acesso" });
   }
 }
+
+// Ao vincular um login com "ver só o meu", libera o mínimo para ele trabalhar: as telas de O.S. e a sua ficha
+// e, se ainda não tiver nenhuma etapa liberada, as de execução (em produção e finalizado). Só ACRESCENTA; nunca remove nada.
+export async function grantOwnAccess(userId: number, kind: "technician" | "seller") {
+  const menus = kind === "technician" ? ["ordens_servico", "tecnicos"] : ["ordens_servico", "vendedores"];
+  for (const menu of menus) {
+    await prisma.userMenuPermission.upsert({ where: { user_id_menu: { user_id: userId, menu } }, update: {}, create: { user_id: userId, menu } });
+  }
+  const hasStage = await prisma.userStagePermission.count({ where: { user_id: userId } });
+  if (!hasStage) {
+    for (const stage of ["em_producao", "finalizado"]) {
+      await prisma.userStagePermission.upsert({ where: { user_id_stage: { user_id: userId, stage } }, update: {}, create: { user_id: userId, stage } });
+    }
+  }
+}

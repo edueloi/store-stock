@@ -43,17 +43,24 @@ export async function createTeamMember(req: Request, res: Response) {
     return;
   }
 
-  if (!name || !email || !password) {
-    res.status(400).json({ error: "Nome, e-mail e senha são obrigatórios." });
+  const nick = typeof nickname === "string" ? nickname.trim() : "";
+  const rawEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+
+  if (!name || !password) {
+    res.status(400).json({ error: "Nome e senha são obrigatórios." });
     return;
   }
-
-  const nick = typeof nickname === "string" ? nickname.trim() : "";
+  // E-mail é opcional: sem ele, o login é pelo nick. O banco exige um e-mail único, então guardamos um endereço interno (nunca recebe mensagens).
+  if (!rawEmail && !nick) {
+    res.status(400).json({ error: "Informe o e-mail ou um nick para o login." });
+    return;
+  }
+  const finalEmail = rawEmail || `${nick.toLowerCase().replace(/[^a-z0-9._-]/g, "")}@sem-email.boxsys.invalid`;
 
   try {
-    const existing = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() }, select: { id: true } });
+    const existing = await prisma.user.findUnique({ where: { email: finalEmail }, select: { id: true } });
     if (existing) {
-      res.status(400).json({ error: "Já existe um usuário com este e-mail." });
+      res.status(400).json({ error: rawEmail ? "Já existe um usuário com este e-mail." : "Já existe um usuário com este nick." });
       return;
     }
 
@@ -71,7 +78,7 @@ export async function createTeamMember(req: Request, res: Response) {
       data: {
         tenant_id: tenantId,
         name: name.trim(),
-        email: email.trim().toLowerCase(),
+        email: finalEmail,
         password: hashed,
         role,
         phone: typeof phone === "string" && phone.trim() ? phone.trim() : null,

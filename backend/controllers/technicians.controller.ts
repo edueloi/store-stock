@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
-import { getOwnScope } from "../utils/own-scope";
+import { getOwnScope, grantOwnAccess } from "../utils/own-scope";
 import { serviceBaseOf, commissionValueOf } from "./service-commissions.controller";
 
 function getTenantId(req: Request) {
@@ -58,6 +58,7 @@ export async function createTechnician(req: Request, res: Response) {
         service_commission_value: Math.max(0, Number(req.body.service_commission_value) || 0),
       },
     });
+    if (technician.user_id && technician.restrict_to_own) await grantOwnAccess(technician.user_id, "technician");
     res.json(technician);
   } catch {
     res.status(500).json({ error: "Falha ao criar técnico" });
@@ -97,6 +98,7 @@ export async function updateTechnician(req: Request, res: Response) {
         service_commission_value: req.body.service_commission_value !== undefined ? Math.max(0, Number(req.body.service_commission_value) || 0) : existing.service_commission_value,
       },
     });
+    if (technician.user_id && technician.restrict_to_own) await grantOwnAccess(technician.user_id, "technician");
     res.json(technician);
   } catch {
     res.status(500).json({ error: "Falha ao atualizar técnico" });

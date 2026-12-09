@@ -723,7 +723,7 @@ function TeamSection() {
     setEditId(m.id);
     setForm({
       name: m.name,
-      email: m.email,
+      email: m.email.endsWith("@sem-email.boxsys.invalid") ? "" : m.email,
       password: "",
       role: m.role,
       phone: m.phone || "",
@@ -775,8 +775,8 @@ function TeamSection() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim() || !form.email.trim()) {
-      toast.error("Nome e e-mail são obrigatórios.");
+    if (!form.name.trim() || (!form.email.trim() && !form.nickname.trim())) {
+      toast.error("Informe o nome e o e-mail ou o nick (login).");
       return;
     }
     if (!editId && !form.password) {
@@ -913,7 +913,7 @@ function TeamSection() {
                       {m.name}
                     </p>
                     <p className="text-[11px] text-slate-400 font-medium truncate">
-                      {m.email}
+                      {m.email.endsWith("@sem-email.boxsys.invalid") ? (m.nickname ? `Login: ${m.nickname}` : "Sem e-mail") : m.email}
                     </p>
                   </div>
                   <span
@@ -987,7 +987,7 @@ function TeamSection() {
                 placeholder="Nome completo"
               />
               <Input
-                label="E-mail"
+                label="E-mail (opcional se tiver nick)"
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}

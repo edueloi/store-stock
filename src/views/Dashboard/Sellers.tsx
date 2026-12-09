@@ -1060,7 +1060,7 @@ export default function Sellers() {
           >
             <option value="">Nenhum</option>
             {teamUsers.map((u) => (
-              <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+              <option key={u.id} value={u.id}>{u.name} ({u.email.endsWith("@sem-email.boxsys.invalid") ? "sem e-mail" : u.email})</option>
             ))}
           </Select>
           {form.user_id ? (

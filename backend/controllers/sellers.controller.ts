@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import type { AuthenticatedRequest } from "../types/auth";
-import { getOwnScope } from "../utils/own-scope";
+import { getOwnScope, grantOwnAccess } from "../utils/own-scope";
 import { computeCurrentValue } from "./goals.controller";
 
 function getTenantId(req: Request) {
@@ -56,6 +56,7 @@ export async function createSeller(req: Request, res: Response) {
         restrict_to_own: req.body.restrict_to_own === true,
       },
     });
+    if (seller.user_id && seller.restrict_to_own) await grantOwnAccess(seller.user_id, "seller");
     res.json(seller);
   } catch {
     res.status(500).json({ error: "Falha ao criar vendedor" });
@@ -93,6 +94,7 @@ export async function updateSeller(req: Request, res: Response) {
         restrict_to_own: req.body.restrict_to_own !== undefined ? req.body.restrict_to_own === true : existing.restrict_to_own,
       },
     });
+    if (seller.user_id && seller.restrict_to_own) await grantOwnAccess(seller.user_id, "seller");
     res.json(seller);
   } catch {
     res.status(500).json({ error: "Falha ao atualizar vendedor" });

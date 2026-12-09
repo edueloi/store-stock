@@ -378,7 +378,7 @@ export default function Technicians() {
               <p className="mb-2 text-[12px] font-semibold text-slate-700">Login no sistema</p>
               <Select label="Vincular a um usuário do sistema" value={form.user_id ?? ""} onChange={(e) => setForm((f) => ({ ...f, user_id: e.target.value ? Number(e.target.value) : null }))}>
                 <option value="">Nenhum</option>
-                {teamUsers.map((u) => (<option key={u.id} value={u.id}>{u.name} ({u.email})</option>))}
+                {teamUsers.map((u) => (<option key={u.id} value={u.id}>{u.name} ({u.email.endsWith("@sem-email.boxsys.invalid") ? "sem e-mail" : u.email})</option>))}
               </Select>
               {form.user_id ? (
                 <label className="mt-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-700">
