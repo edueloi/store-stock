@@ -46,6 +46,8 @@ import {
   FilterLine, FilterLineSection, FilterLineSearch, FilterLineSegmented,
 } from "../../components/ui";
 import ContasPagarPageTour, { type ContasPagarPageTourHandle } from "../../components/onboarding/ContasPagarPageTour";
+import CommissionsByMonth from "../../components/finance/CommissionsByMonth";
+import ServiceCommissions from "../../components/ServiceCommissions";
 
 const fmt = (v: number) =>
   v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -394,6 +396,8 @@ const EMPTY_FORM: FormData = {
 export default function ContasPagar() {
   const { success, error: toastError } = useToast();
   const [items, setItems] = useState<AccountPayable[]>([]);
+  const [mainView, setMainView] = useState<"contas" | "comissoes">("contas");
+  const [commissionDetail, setCommissionDetail] = useState<"technician" | "seller" | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -1038,6 +1042,28 @@ export default function ContasPagar() {
   const [formTab, setFormTab] = useState<FormTabId>("dados");
   useEffect(() => { if (!isFormModal) setFormTab("dados"); }, [isFormModal]);
 
+  if (mainView === "comissoes") {
+    return (
+      <PageWrapper>
+        <div className="space-y-4">
+          <SectionTitle title="Contas a Pagar" description="Comissões geradas por pessoa, mês a mês" icon={Wallet} />
+          <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm">
+            <button type="button" onClick={() => { setMainView("contas"); setCommissionDetail(null); }} className="bg-white px-4 py-1.5 font-medium text-slate-600 hover:bg-slate-50">Contas</button>
+            <button type="button" onClick={() => setCommissionDetail(null)} className="bg-slate-900 px-4 py-1.5 font-medium text-white">Comissões</button>
+          </div>
+          {commissionDetail ? (
+            <div className="space-y-3">
+              <Button size="sm" variant="outline" onClick={() => setCommissionDetail(null)}>← Voltar ao resumo mensal</Button>
+              <ServiceCommissions role={commissionDetail} />
+            </div>
+          ) : (
+            <CommissionsByMonth onOpenDetail={setCommissionDetail} />
+          )}
+        </div>
+      </PageWrapper>
+    );
+  }
+
   return (
     <PageWrapper>
       <div data-tour="contas-pagar-page" className="space-y-4">
@@ -1069,6 +1095,11 @@ export default function ContasPagar() {
         />
 
         <ContasPagarPageTour ref={tourRef} />
+
+        <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm">
+          <button type="button" className="bg-slate-900 px-4 py-1.5 font-medium text-white">Contas</button>
+          <button type="button" onClick={() => setMainView("comissoes")} className="bg-white px-4 py-1.5 font-medium text-slate-600 hover:bg-slate-50">Comissões</button>
+        </div>
 
         {/* Summary cards */}
         <StatGrid cols={4} data-tour="contas-pagar-summary-cards">
