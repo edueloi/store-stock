@@ -203,7 +203,7 @@ export default function TechnicianProfile({ technicianId, self = false }: { tech
                         {o.checklist.total > 0 && <>{o.services.length > 0 ? " · " : ""}Checklist {o.checklist.answered}/{o.checklist.total}</>}
                       </span>
                       <span className="tabular-nums">
-                        Serviço {money(o.service_base)}
+                        Mão de obra {money(o.service_base)} <span className="text-slate-400">(peças não comissionam)</span>
                         {DONE.includes(o.status) && <> · Comissão <strong className="text-slate-800">{money(o.commission)}</strong> {o.commission_paid_at ? <Badge size="sm" color="success">Paga</Badge> : <Badge size="sm" color="warning">A receber</Badge>}</>}
                       </span>
                     </div>

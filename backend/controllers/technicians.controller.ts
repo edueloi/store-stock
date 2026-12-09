@@ -138,7 +138,7 @@ export async function getTechnicianOverview(req: Request, res: Response) {
         id: true, number: true, customer_name: true, status: true, priority: true, promised_at: true, created_at: true, updated_at: true, invoiced_at: true,
         service_value: true, subtotal: true, total_amount: true, equipment_category: true, equipment_type: true, equipment_brand: true, equipment_model: true,
         commission_technician_type: true, commission_technician_value: true, technician_commission_paid_at: true,
-        parts: { where: { service_id: { not: null } }, select: { id: true, name: true, quantity: true, unit: true, executed_at: true }, orderBy: { id: "asc" } },
+        parts: { where: { service_id: { not: null } }, select: { id: true, name: true, quantity: true, unit: true, executed_at: true, total: true, no_charge: true }, orderBy: { id: "asc" } },
         checklist_items: { select: { id: true, label: true, answer: true }, orderBy: { position: "asc" } },
       },
       orderBy: { created_at: "desc" },

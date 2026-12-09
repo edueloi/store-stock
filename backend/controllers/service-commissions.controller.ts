@@ -16,8 +16,11 @@ function parseRole(v: unknown): Role | null {
 }
 
 // Base da comissão = valor do SERVIÇO da O.S. já líquido do desconto geral (rateado), sem peças.
-function serviceBase(o: { service_value: unknown; subtotal: unknown; total_amount: unknown }) {
-  const service = Number(o.service_value) || 0;
+type LaborPart = { total: unknown; no_charge: boolean };
+function serviceBase(o: { service_value: unknown; subtotal: unknown; total_amount: unknown; parts?: LaborPart[] }) {
+  // Mão de obra = campo "serviço" da O.S. + serviços do catálogo lançados como item. Peças/produtos nunca entram.
+  const laborParts = (o.parts ?? []).reduce((sum, p) => sum + (p.no_charge ? 0 : Number(p.total) || 0), 0);
+  const service = (Number(o.service_value) || 0) + laborParts;
   const subtotal = Number(o.subtotal) || 0;
   const total = Number(o.total_amount) || 0;
   const ratio = subtotal > 0 ? Math.min(1, total / subtotal) : 1;
@@ -55,6 +58,7 @@ export async function listServiceCommissions(req: Request, res: Response) {
         commission_technician_type: true, commission_technician_value: true,
         commission_seller_type: true, commission_seller_value: true,
         technician_commission_paid_at: true, seller_commission_paid_at: true,
+        parts: { where: { service_id: { not: null } }, select: { total: true, no_charge: true } },
       },
       orderBy: { updated_at: "desc" },
       take: 1000,
