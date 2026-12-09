@@ -520,7 +520,7 @@ function printViaIframe(html: string, delay = 400) {
 export async function printThermalText(text: string, title: string): Promise<{ ok: boolean; error?: string }> {
   if (window.boxsysDesktop?.printReceipt) {
     // Cupom de venda/comprovante sai em 1 ou 2 vias (config.); fechamento, carnê, recibos etc. saem em 1.
-    const isSale = /^(Cupom|Comprovante)/i.test(title);
+    const isSale = /^(Cupom(?! fiscal)|Comprovante)/i.test(title); // nota fiscal (NFC-e) sempre em 1 via
     return isSale ? printReceiptCopies(text) : printReceiptFitted(text);
   }
   // Sem o app desktop não há comando de QR Code: mostra o endereço da consulta no lugar do marcador [[QR:...]]

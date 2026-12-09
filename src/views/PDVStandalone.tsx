@@ -2228,7 +2228,7 @@ ${buildReceiptFooterHtml(warrantyPolicies)}
   // navegador quando não há app desktop ou nenhuma impressora configurada.
   const printThermalReceipt = async (sale: CompletedSale) => {
     if (window.boxsysDesktop?.printReceipt) {
-      const result = await printReceiptCopies(buildThermalText(sale, nfceInvoice));
+      const result = await (nfceInvoice ? printReceiptFitted : printReceiptCopies)(buildThermalText(sale, nfceInvoice));
       if (result.ok) return;
       setPrintError(result.error || "Falha ao imprimir na impressora térmica.");
       return;
