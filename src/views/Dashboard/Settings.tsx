@@ -6692,6 +6692,27 @@ export default function Settings({
                   ))}
                 </div>
 
+                {/* App Android (APK) — para técnicos, vendedores e gestão pelo celular */}
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-5 max-w-sm">
+                  <p className="text-[13px] font-semibold text-emerald-900 flex items-center gap-1.5">
+                    <Smartphone size={14} /> App Android (celular)
+                  </p>
+                  <p className="text-[11px] text-emerald-800 mt-1 leading-relaxed">
+                    Para técnicos e vendedores usarem pelo celular: cada um entra com o próprio usuário e vê só o que foi liberado
+                    (O.S., serviços executados e comissão).
+                  </p>
+                  <a
+                    href="/downloads/StoreBoxSys.apk"
+                    download
+                    className="mt-3 inline-flex items-center gap-1.5 px-4 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors"
+                  >
+                    <Download size={12} /> Baixar para Android (.apk)
+                  </a>
+                  <p className="text-[10px] text-emerald-700 mt-2 leading-relaxed">
+                    Ao instalar, o Android pode pedir para permitir "instalar apps desta fonte". É normal: autorize e conclua a instalação.
+                  </p>
+                </div>
+
                 {/* Atalho/PWA para quem usa Chrome ou Edge no computador */}
                 <PwaInstallCard />
 
