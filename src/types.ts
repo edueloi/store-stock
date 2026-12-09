@@ -175,6 +175,7 @@ export interface Tenant {
   logout_on_cash_close?: boolean;
   sell_without_stock_control?: boolean;
   auto_print_receipt?: boolean;
+  receipt_copies?: number;
   fluxo_producao_enabled?: boolean;
   grafica_enabled?: boolean;
   food_enabled?: boolean;

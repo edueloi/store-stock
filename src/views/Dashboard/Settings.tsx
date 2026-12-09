@@ -1,5 +1,5 @@
 import { PDV_METHODS, setPdvDisabled } from "../../lib/pdvPayments";
-import { getReceiptCols, setReceiptCols, getReceiptCopies, setReceiptCopies } from "../../lib/receiptWidth";
+import { getReceiptCols, setReceiptCols } from "../../lib/receiptWidth";
 import { useCnpjLookup } from "../../lib/cnpjLookup";
 import { fiscalDocsFromPolicies, refreshFiscalDocs, type FiscalDocs } from "../../lib/fiscalDocuments";
 import PwaInstallCard from "../../components/PwaInstallCard";
@@ -1281,8 +1281,6 @@ export default function Settings({
     "58mm",
   );
   const [thermalCols, setThermalColsState] = useState<"42" | "32">(() => String(getReceiptCols()) === "32" ? "32" : "42");
-  const [receiptCopies, setReceiptCopiesState] = useState<"1" | "2">(() => String(getReceiptCopies()) as "1" | "2");
-  const changeReceiptCopies = (v: "1" | "2") => { setReceiptCopiesState(v); setReceiptCopies(Number(v) as 1 | 2); };
   const setThermalCols = (v: "42" | "32") => { setThermalColsState(v); setReceiptCols(Number(v)); };
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushSaving, setPushSaving] = useState(false);
@@ -6204,6 +6202,22 @@ export default function Settings({
                       onChange={(v) => setT({ auto_print_receipt: v })}
                     />
                   </div>
+                  <div className="border-t border-slate-200 pt-4">
+                    <p className="text-[11px] font-semibold text-slate-700">Vias do cupom de venda</p>
+                    <p className="text-[11px] text-slate-400 font-medium mt-1 leading-relaxed">
+                      Com 2 vias, o cupom sai duas vezes seguidas na térmica, marcado "VIA DO CLIENTE" e "VIA DA LOJA".
+                      Vale para todos os computadores da loja. Fechamento de caixa e carnê saem em 1 via.
+                    </p>
+                    <select
+                      value={String(tenant?.receipt_copies === 2 ? 2 : 1)}
+                      onChange={(e) => setT({ receipt_copies: Number(e.target.value) })}
+                      className="mt-2 w-full max-w-xs h-9 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700"
+                    >
+                      <option value="1">1 via</option>
+                      <option value="2">2 vias (cliente e loja)</option>
+                    </select>
+                    <p className="text-[10px] text-slate-400 mt-1">Clique em "Salvar" no fim desta tela para aplicar.</p>
+                  </div>
                 </div>
 
                 <SaveButton
@@ -6514,20 +6528,6 @@ export default function Settings({
                     </select>
                     <p className="text-[10px] text-slate-400 px-1">
                       Escolha 58mm se o cupom sai com linhas quebradas ou desalinhadas (ex.: Laranjinha, KNUP). Vale só para este computador (app desktop).
-                    </p>
-                    <p className="text-[11px] font-semibold text-slate-600 px-1 pt-2">
-                      Vias do cupom de venda
-                    </p>
-                    <select
-                      value={receiptCopies}
-                      onChange={(e) => changeReceiptCopies(e.target.value as "1" | "2")}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700"
-                    >
-                      <option value="1">1 via</option>
-                      <option value="2">2 vias (cliente e loja)</option>
-                    </select>
-                    <p className="text-[10px] text-slate-400 px-1">
-                      Com 2 vias, o cupom sai duas vezes seguidas, marcado "VIA DO CLIENTE" e "VIA DA LOJA". Vale para vendas e comprovantes; fechamento de caixa e carnê saem em 1 via.
                     </p>
                   </div>
                 </div>

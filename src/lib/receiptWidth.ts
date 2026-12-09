@@ -68,8 +68,12 @@ export function setReceiptCols(cols: number) { localStorage.setItem(KEY, String(
 
 // Quantas vias do cupom de venda saem (1 ou 2): a da impressora cadastrada tem prioridade; senão a opção deste PC.
 const COPIES_KEY = "boxsys_receipt_copies";
+const TENANT_COPIES_KEY = "boxsys_receipt_copies_tenant";
+/** Vias definidas na loja (Configurações → Impressão); guarda o último valor para funcionar offline. */
+export function setTenantReceiptCopies(n: number) { try { localStorage.setItem(TENANT_COPIES_KEY, String(n === 2 ? 2 : 1)); } catch { /* ignora */ } }
 export function getReceiptCopies(): 1 | 2 {
-  if (printerCopies === 1 || printerCopies === 2) return printerCopies;
+  if (printerCopies === 2) return 2;
+  if (Number(localStorage.getItem(TENANT_COPIES_KEY)) === 2) return 2;
   return Number(localStorage.getItem(COPIES_KEY)) === 2 ? 2 : 1;
 }
 export function setReceiptCopies(n: 1 | 2) { localStorage.setItem(COPIES_KEY, String(n)); }
@@ -97,6 +101,17 @@ export async function printReceiptFitted(text: string): Promise<{ ok: boolean; e
 
 export function fitReceiptText(text: string): string { return reflowReceiptText(text, getReceiptCols()); }
 
+async function loadTenantCopies() {
+  try {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    const r = await fetch("/api/tenant", { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) return;
+    const t = await r.json();
+    if (t && t.receipt_copies !== undefined) setTenantReceiptCopies(Number(t.receipt_copies));
+  } catch { /* offline: vale o último valor guardado */ }
+}
+
 async function loadPrinterCols() {
   try {
     const res = await window.boxsysDesktop?.listPrinters?.();
@@ -113,9 +128,9 @@ export function startReceiptWidthSync() {
   let lastToken: string | null = null;
   const tick = () => {
     const token = localStorage.getItem("token");
-    if (token && token !== lastToken) { lastToken = token; void loadPrinterCols(); }
+    if (token && token !== lastToken) { lastToken = token; void loadPrinterCols(); void loadTenantCopies(); }
   };
   tick();
   window.setInterval(tick, 15000);
-  window.addEventListener("focus", () => void loadPrinterCols());
+  window.addEventListener("focus", () => { void loadPrinterCols(); void loadTenantCopies(); });
 }

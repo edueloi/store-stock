@@ -12,6 +12,7 @@ import {
   fetchCurrentCashSession, openCashSession as apiOpenCashSession, closeCashSession as apiCloseCashSession,
   type CashSessionInfo,
 } from "../lib/cashSession";
+import { setTenantReceiptCopies } from "../lib/receiptWidth";
 import { buildCashCloseFullReceiptText, buildOrderReceiptText, printThermalText, fetchNfceCupomText, waitNfceResult } from "../lib/thermalReceipt";
 import { cancelHeldSale, createHeldSale, getOpenHeldSalesCount, listHeldSales, resumeHeldSale, type HeldSale } from "../lib/heldSales";
 import { ClassicCloseCash, ClassicLogin, ClassicOpenCash } from "../components/pdv/ClassicCash";
@@ -337,7 +338,7 @@ function ClassicPDV() {
         fetch("/api/tenant", { headers }).then((r) => r.json()),
       ]);
       if (Array.isArray(prods)) { setProducts(prods); cacheSet("products", prods); }
-      if (tn) { setTenant(tn); cacheSet("tenant", tn); if (tn.require_cash_session !== undefined) setRequireCash(Boolean(tn.require_cash_session)); }
+      if (tn) { setTenant(tn); cacheSet("tenant", tn); if (tn.receipt_copies !== undefined) setTenantReceiptCopies(Number(tn.receipt_copies)); if (tn.require_cash_session !== undefined) setRequireCash(Boolean(tn.require_cash_session)); }
     } catch { /* sem internet e sem pacote local: nada a mostrar ainda */ }
     fetch("/api/sellers", { headers }).then((r) => r.json()).then((d) => {
       const list = Array.isArray(d) ? d.filter((x: Seller & { is_active?: boolean }) => x.is_active !== false) : [];

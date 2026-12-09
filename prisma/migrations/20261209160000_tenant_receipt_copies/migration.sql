@@ -1,0 +1,1 @@
+ALTER TABLE `tenants` ADD COLUMN `receipt_copies` INTEGER NOT NULL DEFAULT 1;

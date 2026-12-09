@@ -56,6 +56,8 @@ model Tenant {
   // NFC-e/emissão fiscal, que continua sempre manual. Em navegador comum (sem
   // Electron) este toggle não tem efeito algum.
   auto_print_receipt Boolean @default(false)
+  // Vias do cupom de venda na térmica (1 ou 2: cliente e loja). Vale para todos os PCs/PDVs da loja.
+  receipt_copies Int @default(1)
 
   // --- Crediário: juros configurável sobre parcela em atraso (aplicado manualmente) ---
   crediario_interest_rate Decimal @default(0) @db.Decimal(5, 2) // % ao mês

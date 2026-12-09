@@ -169,7 +169,7 @@ const SNAPSHOT_TENANT_FIELDS = [
   "address_complement", "address_district", "address_city", "address_state", "address_zip", "card_fees",
   "pass_fee_to_customer", "pass_fee_by_method", "max_installments", "enabled_brands", "crediario_interest_rate",
   "crediario_grace_days", "require_cash_session", "print_cash_close_receipt", "logout_on_cash_close",
-  "sell_without_stock_control", "auto_print_receipt", "policies",
+  "sell_without_stock_control", "auto_print_receipt", "receipt_copies", "policies",
 ] as const;
 
 // Pacote de dados para o PDV offline, baixado em segundo plano pelo app desktop com a

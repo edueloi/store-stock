@@ -49,7 +49,7 @@ import FiscalCodeLookup from "../components/fiscal/FiscalCodeLookup";
 import { CategoryGlyph } from "../components/categories/CategoryGlyph";
 import { maskBrWhatsapp, WHATSAPP_PLACEHOLDER } from "../lib/phoneBr";
 
-import { printReceiptFitted, printReceiptCopies } from "../lib/receiptWidth";
+import { printReceiptFitted, printReceiptCopies, setTenantReceiptCopies } from "../lib/receiptWidth";
 type PaymentMethod = "money" | "debit" | "credit" | "pix" | "crediario" | "boleto";
 type CardBrand = "visa" | "master" | "elo" | "amex" | "hiper" | "other";
 
@@ -890,6 +890,7 @@ export default function PDVStandalone() {
       if (t.logout_on_cash_close !== undefined) setLogoutOnCashClose(Boolean(t.logout_on_cash_close));
       if (t.sell_without_stock_control !== undefined) setSellWithoutStockControl(Boolean(t.sell_without_stock_control));
       if (t.auto_print_receipt !== undefined) setAutoPrintReceipt(Boolean(t.auto_print_receipt));
+      if (t.receipt_copies !== undefined) setTenantReceiptCopies(Number(t.receipt_copies));
     };
 
     Promise.all([
