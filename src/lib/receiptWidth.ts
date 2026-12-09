@@ -57,6 +57,7 @@ export function reflowReceiptText(text: string, cols: number): string {
 
 // A largura é do papel da impressora deste computador, então fica no próprio PC (não por usuário/loja).
 const KEY = "boxsys_receipt_cols";
+let printerCopies = 0; // vias do cupom da impressora cadastrada (servidor)
 let printerCols = 0; // largura da impressora de cupom cadastrada em "Configurar Impressoras" (fica no servidor)
 export function getReceiptCols(): number {
   if (printerCols >= 24 && printerCols < SOURCE_COLS) return printerCols;
@@ -64,6 +65,28 @@ export function getReceiptCols(): number {
   return v >= 24 && v < SOURCE_COLS ? v : SOURCE_COLS;
 }
 export function setReceiptCols(cols: number) { localStorage.setItem(KEY, String(cols)); }
+
+// Quantas vias do cupom de venda saem (1 ou 2): a da impressora cadastrada tem prioridade; senão a opção deste PC.
+const COPIES_KEY = "boxsys_receipt_copies";
+export function getReceiptCopies(): 1 | 2 {
+  if (printerCopies === 1 || printerCopies === 2) return printerCopies;
+  return Number(localStorage.getItem(COPIES_KEY)) === 2 ? 2 : 1;
+}
+export function setReceiptCopies(n: 1 | 2) { localStorage.setItem(COPIES_KEY, String(n)); }
+
+const centerLine = (t: string) => " ".repeat(Math.max(0, Math.floor((SOURCE_COLS - t.length) / 2))) + t;
+
+/** Cupom de venda/comprovante: imprime 1 ou 2 vias (cliente e loja) conforme a configuração. */
+export async function printReceiptCopies(text: string): Promise<{ ok: boolean; error?: string }> {
+  const copies = getReceiptCopies();
+  if (copies === 1) return printReceiptFitted(text);
+  const labels = ["*** VIA DO CLIENTE ***", "*** VIA DA LOJA ***"];
+  for (let i = 0; i < copies; i++) {
+    const res = await printReceiptFitted(text.replace(/\s+$/, "") + "\n\n" + centerLine(labels[i]) + "\n");
+    if (!res.ok) return res;
+  }
+  return { ok: true };
+}
 
 /** Imprime na térmica do desktop já ajustado à largura configurada (Configurações → Impressora de Comprovantes). */
 export async function printReceiptFitted(text: string): Promise<{ ok: boolean; error?: string }> {
@@ -80,6 +103,7 @@ async function loadPrinterCols() {
     const list = res?.printers ?? [];
     const p = list.find((x) => x.role === "receipt" && x.is_default) ?? list.find((x) => x.role === "receipt");
     printerCols = Number((p?.config as { paperCols?: number } | undefined)?.paperCols) || 0;
+    printerCopies = Number((p?.config as { copies?: number } | undefined)?.copies) || 0;
   } catch { /* sem terminal vinculado: vale a opção local */ }
 }
 

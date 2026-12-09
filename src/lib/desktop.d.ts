@@ -13,6 +13,7 @@ export interface PrinterConfig {
   networkPort?: number;
   /** Colunas do cupom: 42 (80 mm, padrão) ou 32 (58 mm). */
   paperCols?: number;
+  copies?: number;
 }
 
 export interface PrinterActionResult {

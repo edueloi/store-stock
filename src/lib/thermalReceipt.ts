@@ -5,7 +5,7 @@
 import { parsePaymentSegments } from "../../shared/paymentSegments";
 import { buildReceiptFooterText } from "../../shared/receiptFooter";
 import { receiptLogoHtml } from "./receiptLogo";
-import { printReceiptFitted } from "./receiptWidth";
+import { printReceiptFitted, printReceiptCopies } from "./receiptWidth";
 
 const W = 42;
 
@@ -519,8 +519,9 @@ function printViaIframe(html: string, delay = 400) {
 // impressora configurada — mesmo mecanismo de printThermalReceipt em PDV.tsx.
 export async function printThermalText(text: string, title: string): Promise<{ ok: boolean; error?: string }> {
   if (window.boxsysDesktop?.printReceipt) {
-    const result = await printReceiptFitted(text);
-    return result;
+    // Cupom de venda/comprovante sai em 1 ou 2 vias (config.); fechamento, carnê, recibos etc. saem em 1.
+    const isSale = /^(Cupom|Comprovante)/i.test(title);
+    return isSale ? printReceiptCopies(text) : printReceiptFitted(text);
   }
   // Sem o app desktop não há comando de QR Code: mostra o endereço da consulta no lugar do marcador [[QR:...]]
   printViaIframe(buildThermalHtml((await receiptLogoHtml(text)) + text.replace(/\[\[QR:([^\]]+)\]\]/g, "Consulta: $1"), title));

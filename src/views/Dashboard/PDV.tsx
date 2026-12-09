@@ -45,7 +45,7 @@ import { useBarcodeScanner } from "../../hooks/useBarcodeScanner";
 import CameraScanButton from "../../components/CameraScanButton";
 import { maskBrWhatsapp, WHATSAPP_PLACEHOLDER } from "../../lib/phoneBr";
 
-import { printReceiptFitted } from "../../lib/receiptWidth";
+import { printReceiptFitted, printReceiptCopies } from "../../lib/receiptWidth";
 function maskPhone(v: string) {
   const d = v.replace(/\D/g, "").slice(0, 11);
   if (d.length <= 10) return d.replace(/(\d{2})(\d{4})(\d{0,4})/, "($1) $2-$3").replace(/-$/, "");
@@ -1714,7 +1714,7 @@ export default function PDV() {
   // navegador quando não há app desktop ou nenhuma impressora configurada.
   const printThermalReceipt = async (sale: CompletedSale) => {
     if (window.boxsysDesktop?.printReceipt) {
-      const result = await printReceiptFitted(buildThermalText(sale));
+      const result = await printReceiptCopies(buildThermalText(sale));
       if (result.ok) return;
       setPrintError(result.error || "Falha ao imprimir na impressora térmica.");
       return;
