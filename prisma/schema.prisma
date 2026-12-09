@@ -459,6 +459,7 @@ model Product {
   image_url      String?
   images         Json?
   expiry_date    DateTime? @db.Date
+  purchase_date  DateTime? @db.Date // data em que o lote/produto foi comprado (informativa; pode sair na etiqueta)
   type           String    @default("sale")
   is_active      Boolean   @default(false)
   is_featured    Boolean   @default(false)

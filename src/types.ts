@@ -278,6 +278,7 @@ export interface Product {
   image_url?: string;
   images?: string[];
   expiry_date?: string;
+  purchase_date?: string;
   type: 'sale' | 'internal';
   is_active: boolean;
   is_featured: boolean;

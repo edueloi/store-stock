@@ -118,6 +118,9 @@ function LabelCard({
       {fields.showSku && code && (
         <p className="text-[10px] text-slate-400 font-mono">{code}</p>
       )}
+      {fields.showPurchaseDate && labelPurchaseDate(product.purchase_date) && (
+        <p className="text-[10px] text-slate-500">Compra: {labelPurchaseDate(product.purchase_date)}</p>
+      )}
       {fields.showBarcode && (
         code ? (
           <svg ref={svgRef} className="w-full" />
@@ -224,6 +227,7 @@ interface LabelFields {
   showBarcode: boolean;
   showQrCode: boolean;
   showSku: boolean;
+  showPurchaseDate: boolean;
 }
 
 const DEFAULT_LABEL_FIELDS: LabelFields = {
@@ -232,7 +236,11 @@ const DEFAULT_LABEL_FIELDS: LabelFields = {
   showBarcode: true,
   showQrCode: false,
   showSku: false,
+  showPurchaseDate: false,
 };
+
+// "2026-12-09T00:00:00.000Z" → "09/12/2026" (sem passar por fuso horário)
+const labelPurchaseDate = (v?: string | null) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
 
 
 function LabelInput({ label, value, onChange, placeholder, hint }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; hint?: string }) {
@@ -395,6 +403,7 @@ export default function Barcodes() {
       return `<div class="label-name">${fields.showName ? labelEscape((labelName ?? "").trim() || product.name) : ""}</div>` +
         (fields.showPrice ? `<div class="label-price">${labelEscape(Number(product.price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }))}</div>` : "") +
         (fields.showSku && code ? `<div class="label-sku">${labelEscape(code)}</div>` : "") +
+        (fields.showPurchaseDate && labelPurchaseDate(product.purchase_date) ? `<div class="label-sku">Compra: ${labelPurchaseDate(product.purchase_date)}</div>` : "") +
         codeImages(cards.get(String(product.id)) || null, code, fields.showBarcode, fields.showQrCode, strict);
     });
   }, [labelItems, fields, codeImages]);
@@ -664,6 +673,7 @@ export default function Barcodes() {
                   ["showBarcode", "Cód. de Barras"],
                   ["showQrCode", "QR Code"],
                   ["showSku", "Número/SKU"],
+                  ["showPurchaseDate", "Data da compra"],
                 ] as [keyof LabelFields, string][]).map(([key, label]) => (
                   <Button
                     key={key}

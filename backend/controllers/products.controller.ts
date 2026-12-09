@@ -147,6 +147,16 @@ async function normalizeProductInput(rest: Record<string, any>, tenantId: number
     }
   }
 
+  // 5b) data da compra
+  if ("purchase_date" in rest) {
+    if (!rest.purchase_date) rest.purchase_date = null;
+    else {
+      const d = new Date(rest.purchase_date);
+      if (Number.isNaN(d.getTime())) throw new ProductInputError("Data da compra inválida.");
+      rest.purchase_date = d;
+    }
+  }
+
   // 6) campos que não aceitam null no banco: null/"" vira o padrão
   for (const field of NOT_NULL_DEFAULTED) if (field in rest && (rest[field] === null || rest[field] === "")) delete rest[field];
   for (const field of ["is_active", "is_featured", "track_stock", "hide_price_on_site", "allow_fraction"]) if (field in rest) rest[field] = Boolean(rest[field]);

@@ -28,6 +28,11 @@ export const DEFAULT_LABEL_PRINT: LabelPrintSettings = {
 };
 export const LABEL_PRINT_PRESETS = [
   { id: "a4", name: "Exemplo: A4 · 50 × 30 mm", settings: DEFAULT_LABEL_PRINT },
+  // Folhas adesivas A4 padrão Pimaco/Avery (medidas do fabricante; ajuste fino pelo deslocamento se sair desalinhado)
+  { id: "a4-pimaco-5x13", name: "A4 · Pimaco 5 colunas × 13 linhas · 38,1 × 21,2 mm (65 por folha)",
+    settings: { ...DEFAULT_LABEL_PRINT, width: 38.1, height: 21.2, columns: 5, gapX: 2.5, gapY: 0, marginLeft: 4.7, marginRight: 4.6, marginTop: 10.7, marginBottom: 10.5, safety: 1, nameSize: 6, priceSize: 8, skuSize: 5.5, barcodeHeight: 6, nameLines: 1 } },
+  { id: "a4-pimaco-3x7", name: "A4 · Pimaco 3 colunas × 7 linhas · 63,5 × 38,1 mm (21 por folha)",
+    settings: { ...DEFAULT_LABEL_PRINT, width: 63.5, height: 38.1, columns: 3, gapX: 2.5, gapY: 0, marginLeft: 7.2, marginRight: 7.1, marginTop: 15.1, marginBottom: 15.1 } },
   ...([1, 2, 3] as const).map(columns => ({
     id: `roll-${columns}`, name: `Exemplo: bobina · ${columns} coluna${columns > 1 ? "s" : ""} · ${columns === 1 ? "100 × 50" : columns === 2 ? "50 × 30" : "32 × 25"} mm`,
     settings: { ...DEFAULT_LABEL_PRINT, mode: "thermal" as const, paperWidth: 104, paperHeight: 50,
@@ -69,7 +74,7 @@ export function validateLabelPrint(s: LabelPrintSettings): string[] {
   const numbers = ["width", "height", "columns", "paperWidth", "paperHeight", "gapX", "gapY", "marginLeft", "marginRight", "marginTop", "marginBottom", "safety", "offsetX", "offsetY", "scale", "skip"] as const;
   if (numbers.some(key => !Number.isFinite(s[key]))) return ["Preencha todas as medidas com números válidos."];
   if (!["sheet", "thermal"].includes(s.mode) || !["generic", "elgin-btp-l42"].includes(s.printer) || !["gap", "continuous", "mark"].includes(s.media)) errors.push("Selecione o tipo de papel e a impressora.");
-  if (!Number.isInteger(s.columns) || s.columns < 1 || s.columns > 4) errors.push("Escolha de 1 a 4 colunas.");
+  if (!Number.isInteger(s.columns) || s.columns < 1 || s.columns > 6) errors.push("Escolha de 1 a 6 colunas.");
   if (s.width < 10 || s.width > 300 || s.height < 8 || s.height > 500) errors.push("A etiqueta deve ter largura entre 10 e 300 mm e altura entre 8 e 500 mm.");
   if (s.paperWidth < 10 || s.paperWidth > 500 || s.paperHeight < 8 || s.paperHeight > 1000) errors.push("Informe um tamanho de papel válido.");
   if ([s.gapX, s.gapY, s.marginLeft, s.marginRight, s.marginTop, s.marginBottom, s.safety].some(n => n < 0 || n > 100)) errors.push("Espaços, margens e segurança devem ficar entre 0 e 100 mm.");

@@ -655,8 +655,12 @@ export default function ProductForm({
                         )}
                       </div>
                       <Input label="Data de Validade" type="date"
-                        value={editingProduct?.expiry_date || ""}
+                        value={(editingProduct?.expiry_date || "").slice(0, 10)}
                         onChange={e => setEditingProduct(prev => ({ ...prev!, expiry_date: e.target.value }))} />
+                      <Input label="Data da Compra" type="date"
+                        hint="Quando você comprou este produto. É só informativa (não bloqueia a venda) e pode sair na etiqueta."
+                        value={(editingProduct?.purchase_date || "").slice(0, 10)}
+                        onChange={e => setEditingProduct(prev => ({ ...prev!, purchase_date: e.target.value }))} />
                     </div>
                     <Textarea label="Descrição pública do produto" rows={3} maxLength={2000}
                       hint="Aparece na página deste produto na sua loja online."
