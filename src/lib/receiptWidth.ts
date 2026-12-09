@@ -83,7 +83,8 @@ const centerLine = (t: string) => " ".repeat(Math.max(0, Math.floor((SOURCE_COLS
 /** Cupom de venda/comprovante: imprime 1 ou 2 vias (cliente e loja) conforme a configuração. */
 export async function printReceiptCopies(text: string): Promise<{ ok: boolean; error?: string }> {
   const copies = getReceiptCopies();
-  if (copies === 1) return printReceiptFitted(text);
+  // Cupom fiscal (NFC-e) tem o marcador de QR Code: sempre 1 via.
+  if (copies === 1 || text.includes("[[QR:")) return printReceiptFitted(text);
   const labels = ["*** VIA DO CLIENTE ***", "*** VIA DA LOJA ***"];
   for (let i = 0; i < copies; i++) {
     const res = await printReceiptFitted(text.replace(/\s+$/, "") + "\n\n" + centerLine(labels[i]) + "\n");
