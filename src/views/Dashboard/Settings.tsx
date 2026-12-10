@@ -1,5 +1,6 @@
 import { PDV_METHODS, setPdvDisabled } from "../../lib/pdvPayments";
 import { getReceiptCols, setReceiptCols } from "../../lib/receiptWidth";
+import { PercentInput } from "../../components/ui/PercentInput";
 import { useCnpjLookup } from "../../lib/cnpjLookup";
 import { fiscalDocsFromPolicies, refreshFiscalDocs, type FiscalDocs } from "../../lib/fiscalDocuments";
 import PwaInstallCard from "../../components/PwaInstallCard";
@@ -4869,13 +4870,7 @@ export default function Settings({
                                       <label className="ds-label">
                                         {n === 1 ? "À Vista" : `${n}× parcelas`}
                                       </label>
-                                      <Input type="number" min="0" max="30" step="0.1" value={fees[idx] ?? 0} onChange={(e) =>
-                                            setFeeRate(
-                                              key,
-                                              idx,
-                                              parseFloat(e.target.value) || 0,
-                                            )
-                                          } className="font-mono" addonRight="%" />
+                                      <PercentInput value={fees[idx] ?? 0} onChange={(v) => setFeeRate(key, idx, v)} className="font-mono" />
                                     </div>
                                   );
                                 })}
@@ -4941,12 +4936,7 @@ export default function Settings({
                                   <label className="ds-label">
                                     Taxa Débito
                                   </label>
-                                  <Input type="number" min="0" max="30" step="0.1" value={rate} onChange={(e) =>
-                                        setDebitRate(
-                                          key,
-                                          parseFloat(e.target.value) || 0,
-                                        )
-                                      } className="font-mono" addonRight="%" />
+                                  <PercentInput value={rate} onChange={(v) => setDebitRate(key, v)} className="font-mono" />
                                 </div>
                               </div>
                             );
@@ -4989,9 +4979,7 @@ export default function Settings({
                             </span>
                           </div>
                           <div className="p-4">
-                            <Input type="number" min="0" max="30" step="0.01" value={(cardFees["pix"] ?? [0])[0]} onChange={(e) =>
-                                  setPixRate(parseFloat(e.target.value) || 0)
-                                } className="font-mono" addonRight="%" />
+                            <PercentInput value={(cardFees["pix"] ?? [0])[0]} onChange={(v) => setPixRate(v)} className="font-mono" />
                           </div>
                         </div>
                       </div>
