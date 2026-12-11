@@ -422,6 +422,19 @@ const ORDER_TABS = [
 ] as const;
 type OrderTabId = typeof ORDER_TABS[number]["id"];
 
+const FISCAL_OPTIONS = [
+  { value: "all", label: "Com e sem nota fiscal" },
+  { value: "with", label: "Com nota fiscal" },
+  { value: "without", label: "Sem nota fiscal" },
+];
+const orderCurrency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+function hasAuthorizedInvoice(order: Order): boolean {
+  return [order.nfe_invoice, order.nfce_invoice].some(
+    (invoice) => invoice?.status === "authorized" && invoice.environment === "producao",
+  );
+}
+
 export default function Orders() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -432,6 +445,7 @@ export default function Orders() {
   const [detailTab, setDetailTab] = useState<OrderTabId>("resumo");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [selectedType, setSelectedType] = useState<string>("all");
+  const [selectedFiscal, setSelectedFiscal] = useState("all");
   const [showStatusDrop, setShowStatusDrop] = useState(false);
   const [showTypeDrop, setShowTypeDrop] = useState(false);
   const statusDropRef = useRef<HTMLDivElement>(null);
@@ -463,6 +477,12 @@ export default function Orders() {
   const [deleteRevertFinance, setDeleteRevertFinance] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  const changeFiscalFilter = (value: string) => {
+    if (value === selectedFiscal) return;
+    setSelectedFiscal(value);
+    setSelectedIds(new Set());
+  };
 
   // Date filter — default: first → last day of current month
   const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -556,7 +576,7 @@ export default function Orders() {
       });
       const data = await res.json();
       if (!res.ok) { notify.error(data.error || "Não foi possível emitir a nota fiscal."); return; }
-      const nfceUpdate = { nfce_invoice: { status: data.status, access_key: data.access_key } };
+      const nfceUpdate = { nfce_invoice: { status: data.status, access_key: data.access_key, environment: data.environment } };
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...nfceUpdate } : o)));
       // O modal de detalhe (selectedOrder) é um estado separado da lista — sem isso o
       // painel aberto ficava com o status antigo até fechar/reabrir ou dar F5, mesmo
@@ -574,7 +594,7 @@ export default function Orders() {
     downloadAuthenticated(`/api/nfce/${orderId}/danfe`, token(), `danfe-${accessKey ?? orderId}.pdf`)
       .catch((e) => notify.error(e instanceof Error ? e.message : "Não foi possível baixar o DANFE."));
 
-  useEffect(() => { setCurrentPage(1); }, [selectedStatus, selectedType, searchTerm, dateFrom, dateTo, sortField, sortDir]);
+  useEffect(() => { setCurrentPage(1); }, [selectedStatus, selectedType, selectedFiscal, searchTerm, dateFrom, dateTo, sortField, sortDir]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -642,7 +662,7 @@ export default function Orders() {
 
   // ── Bulk selection helpers ──────────────────────────────────────────────────
 
-  const filteredOrders = orders.filter((o) => {
+  const ordersInScope = orders.filter((o) => {
     if (selectedStatus !== "all" && o.status !== selectedStatus) return false;
     if (selectedType !== "all") {
       const ot = (o as any).order_type ?? "products";
@@ -663,6 +683,17 @@ export default function Orders() {
       (o.payment_method?.toLowerCase().includes(q) ?? false)
     );
   });
+
+  const filteredOrders = selectedFiscal === "all"
+    ? ordersInScope
+    : ordersInScope.filter((order) => hasAuthorizedInvoice(order) === (selectedFiscal === "with"));
+
+  const salesCents = { withInvoice: 0, withoutInvoice: 0 };
+  for (const order of ordersInScope) {
+    if (order.status !== "completed") continue;
+    const group = hasAuthorizedInvoice(order) ? "withInvoice" : "withoutInvoice";
+    salesCents[group] += Math.round(Number(order.total_amount) * 100);
+  }
 
   const sortedOrders = [...filteredOrders].sort((a, b) => {
     let cmp = 0;
@@ -1342,10 +1373,12 @@ ${
   const filterChips: { key: string; label: string; onRemove: () => void }[] = [];
   if (selectedStatus !== "all") filterChips.push({ key: "status", label: `Status: ${STATUS_OPTIONS.find((o) => o.value === selectedStatus)?.label ?? selectedStatus}`, onRemove: () => setSelectedStatus("all") });
   if (selectedType !== "all") filterChips.push({ key: "type", label: `Tipo: ${TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? selectedType}`, onRemove: () => setSelectedType("all") });
+  const activeFiscalFilter = FISCAL_OPTIONS.find(({ value }) => value === selectedFiscal && value !== "all");
+  if (activeFiscalFilter) filterChips.push({ key: "fiscal", label: activeFiscalFilter.label, onRemove: () => changeFiscalFilter("all") });
   if (!dateIsDefault) filterChips.push({ key: "date", label: `Período: ${dateLabel}`, onRemove: () => { setDateFrom(monthFrom); setDateTo(monthTo); } });
 
   const clearFilters = () => {
-    setSelectedStatus("all"); setSelectedType("all"); setDateFrom(monthFrom); setDateTo(monthTo);
+    setSelectedStatus("all"); setSelectedType("all"); changeFiscalFilter("all"); setDateFrom(monthFrom); setDateTo(monthTo);
   };
 
   return (
@@ -1408,6 +1441,9 @@ ${
           <div className="w-full min-w-0 sm:w-[160px]">
             <Select aria-label="Filtrar por tipo" value={selectedType} onChange={(e) => setSelectedType(e.target.value)} options={TYPE_OPTIONS} />
           </div>
+          <div className="w-full min-w-0 sm:w-[180px]">
+            <Select aria-label="Filtrar por nota fiscal" value={selectedFiscal} onChange={(e) => changeFiscalFilter(e.target.value)} options={FISCAL_OPTIONS} />
+          </div>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-medium text-slate-500">De</span>
             <div className="w-[150px] min-w-0"><DatePicker value={dateFrom || null} onChange={(v) => setDateFrom(v ?? "")} /></div>
@@ -1445,6 +1481,21 @@ ${
           </button>
         </div>
       )}
+
+      <dl aria-label="Resumo fiscal das vendas efetivadas" className="grid grid-cols-1 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="px-4 py-2.5">
+          <dt className="text-[11px] font-medium text-slate-500">Total de vendas efetivadas</dt>
+          <dd className="text-sm font-semibold tabular-nums text-slate-900">{orderCurrency.format((salesCents.withInvoice + salesCents.withoutInvoice) / 100)}</dd>
+        </div>
+        <div className="px-4 py-2.5">
+          <dt className="text-[11px] font-medium text-slate-500">Com nota fiscal</dt>
+          <dd className="text-sm font-semibold tabular-nums text-slate-900">{orderCurrency.format(salesCents.withInvoice / 100)}</dd>
+        </div>
+        <div className="px-4 py-2.5">
+          <dt className="text-[11px] font-medium text-slate-500">Sem nota fiscal</dt>
+          <dd className="text-sm font-semibold tabular-nums text-slate-900">{orderCurrency.format(salesCents.withoutInvoice / 100)}</dd>
+        </div>
+      </dl>
 
       {/* Bulk action bar */}
       <AnimatePresence>
@@ -1616,7 +1667,7 @@ ${
                         <button onClick={() => handleDownloadDanfe(order.id, order.nfce_invoice?.access_key)}
                           className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-600 border border-emerald-100 hover:bg-emerald-100 transition-colors"
                           title="Baixar DANFE">
-                          <FileText size={10} /> Emitida
+                          <FileText size={10} /> {order.nfce_invoice.environment === "homologacao" ? "NFC-e de teste" : "Emitida"}
                         </button>
                       ) : order.nfce_invoice?.status === "processing" || order.nfce_invoice?.status === "pending" ? (
                         <span className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-600 border border-blue-100">
@@ -1649,7 +1700,7 @@ ${
                             <button onClick={() => downloadAuthenticated(`/api/nfe/${order.id}/danfe`, token(), `danfe-nfe-${order.nfe_invoice?.access_key ?? order.id}.pdf`).catch((e) => notify.error(e instanceof Error ? e.message : "Não foi possível baixar o DANFE da NF-e."))}
                               className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 hover:bg-emerald-100"
                               title="Baixar o DANFE da NF-e">
-                              <FileText size={10} /> NF-e emitida
+                              <FileText size={10} /> {order.nfe_invoice.environment === "homologacao" ? "NF-e de teste" : "NF-e emitida"}
                             </button>
                           ) : order.nfe_invoice?.status === "processing" || order.nfe_invoice?.status === "pending" ? (
                             <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-blue-100 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600">
@@ -1870,7 +1921,7 @@ ${
                   {order.nfce_invoice?.status === "authorized" ? (
                     <button onClick={() => handleDownloadDanfe(order.id, order.nfce_invoice?.access_key)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-600 border border-emerald-100">
-                      <FileText size={10} /> Nota Emitida
+                      <FileText size={10} /> {order.nfce_invoice.environment === "homologacao" ? "NFC-e de teste" : "Nota Emitida"}
                     </button>
                   ) : order.nfce_invoice?.status === "processing" || order.nfce_invoice?.status === "pending" ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-600 border border-blue-100">

@@ -127,8 +127,8 @@ export async function listOrders(req: Request, res: Response) {
           include: { product: { select: { name: true, image_url: true, barcode: true, sku: true } } },
         },
         services: true,
-        nfce_invoice: { select: { status: true, access_key: true } },
-        nfe_invoice: { select: { status: true, access_key: true } },
+        nfce_invoice: { select: { status: true, access_key: true, environment: true } },
+        nfe_invoice: { select: { status: true, access_key: true, environment: true } },
       },
     });
 

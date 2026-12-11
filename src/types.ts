@@ -387,8 +387,8 @@ export interface Order {
   cancel_reason?: string | null;
   cancelled_at?: string | null;
   created_at: string;
-  nfce_invoice?: { status: string; access_key?: string | null } | null;
-  nfe_invoice?: { status: string; access_key?: string | null } | null;
+  nfce_invoice?: { status: string; access_key?: string | null; environment?: string } | null;
+  nfe_invoice?: { status: string; access_key?: string | null; environment?: string } | null;
 }
 
 export interface FinanceEntry {
