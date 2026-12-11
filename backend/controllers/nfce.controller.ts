@@ -5,6 +5,7 @@ import archiver from "archiver";
 import type { Request, Response } from "express";
 
 import { prisma } from "../config/prisma";
+import { loadFiscalOrder } from "../services/fiscal-order.service";
 import type { AuthenticatedRequest } from "../types/auth";
 import { emitirNfce, paymentsFromOrder } from "../services/nfce/emitir";
 import { cancelarNfce } from "../services/nfce/cancelar";
@@ -25,12 +26,9 @@ type DanfeInvoiceRef = { access_key: string | null; number: number; series: numb
 
 async function buildDanfeInput(orderId: number, tenantId: number, invoice: DanfeInvoiceRef): Promise<DanfeInput | null> {
   if (!invoice.access_key || !invoice.qrcode_url) return null;
-  const order = await prisma.order.findFirst({
-    where: { id: orderId, tenant_id: tenantId },
-    include: { items: { include: { product: true } } },
-  });
+  const { order, itemError } = await loadFiscalOrder(orderId, tenantId);
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
-  if (!order || !tenant) return null;
+  if (!order || itemError || !tenant) return null;
 
   const environment = tenant.nfce_environment === "producao" ? "producao" : "homologacao";
   const payments = paymentsFromOrder(order.payment_method, Number(order.total_amount), Number(order.change_amount) || 0);
@@ -150,11 +148,9 @@ export async function fiscalCheckForOrder(req: Request, res: Response) {
   try {
     const orderId = Number(req.params.orderId);
     const tenantId = getTenantId(req);
-    const order = await prisma.order.findFirst({
-      where: { id: orderId, tenant_id: tenantId },
-      select: { items: { select: { name: true, ncm: true, quantity: true, unit_price: true, product: { select: { id: true, name: true, sku: true, ncm: true, cest: true, cfop: true, csosn: true, origem: true, unidade_comercial: true } } } } },
-    });
+    const { order, itemError } = await loadFiscalOrder(orderId, tenantId);
     if (!order) { res.status(404).json({ error: "Venda não encontrada" }); return; }
+    if (itemError) { res.status(422).json({ error: itemError }); return; }
     // ?all=1: devolve TODOS os produtos do pedido (modal de confirmação fiscal da O.S.); sem isso, só os incompletos.
     const all = String(req.query.all ?? "") === "1";
     const seen = new Set<number>();
@@ -166,7 +162,10 @@ export async function fiscalCheckForOrder(req: Request, res: Response) {
       if (seen.has(p.id)) continue;
       seen.add(p.id);
       const ncmOk = String(p.ncm ?? "").replace(/\D/g, "").length === 8;
-      if (all || !ncmOk || !p.cfop || !p.csosn) missing.push(p);
+      if (all || !ncmOk || !p.cfop || !p.csosn) {
+        const { id, name, sku, ncm, cest, cfop, csosn, origem, unidade_comercial } = p;
+        missing.push({ id, name, sku, ncm, cest, cfop, csosn, origem, unidade_comercial });
+      }
     }
     res.json({ products: missing, ...(all ? { avulsos } : {}) });
   } catch {

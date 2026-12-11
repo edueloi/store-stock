@@ -6,6 +6,7 @@ import path from "path";
 import type { Product } from "@prisma/client";
 
 import { prisma } from "../../config/prisma";
+import { loadFiscalOrder } from "../fiscal-order.service";
 import { env } from "../../config/env";
 import { decryptSecret } from "../../utils/secretCrypto";
 import { normalizePaymentMethodString } from "../../utils/payment-method";
@@ -96,10 +97,7 @@ export async function emitirNfce(orderId: number, opts: EmitirNfceOpts = {}): Pr
 }
 
 async function emitirNfceCore(orderId: number, opts: EmitirNfceOpts = {}): Promise<void> {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: { items: { include: { product: true } } },
-  });
+  const { order, itemError } = await loadFiscalOrder(orderId);
   if (!order) return;
 
   const issuerOfNote = (await prisma.nfceInvoice.findUnique({ where: { order_id: orderId }, select: { issuer_id: true } }))?.issuer_id ?? null;
@@ -122,8 +120,8 @@ async function emitirNfceCore(orderId: number, opts: EmitirNfceOpts = {}): Promi
       where: { id: invoice.id },
       data: {
         status: "rejected",
-        rejection_code: "sem-itens",
-        rejection_reason:
+        rejection_code: itemError ? "itens-orcamento" : "sem-itens",
+        rejection_reason: itemError ??
           "Este pedido não tem produtos (é só de serviços). A NFC-e é para produtos — emita a NFS-e (aba NFS-e (Serviços)).",
         last_attempt_at: new Date(),
       },

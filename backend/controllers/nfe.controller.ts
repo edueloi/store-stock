@@ -3,6 +3,7 @@ import archiver from "archiver";
 import type { Request, Response } from "express";
 
 import { prisma } from "../config/prisma";
+import { loadFiscalOrder } from "../services/fiscal-order.service";
 import type { AuthenticatedRequest } from "../types/auth";
 import { activeIssuerId, bumpNextNumber, fiscalTenant, issuerClause, issuerForNote, listIssuersForNote } from "../utils/issuers";
 import { emitirNfe, cancelarNfe } from "../services/nfe/emitir";
@@ -112,10 +113,7 @@ export async function previewNfe(req: Request, res: Response) {
   try {
     const orderId = Number(req.params.orderId);
     const tenantId = getTenantId(req);
-    const order = await prisma.order.findFirst({
-      where: { id: orderId, tenant_id: tenantId },
-      include: { items: { include: { product: { select: { id: true, name: true, ncm: true, cfop: true, csosn: true } } } } },
-    });
+    const { order, itemError } = await loadFiscalOrder(orderId, tenantId);
     if (!order) { res.status(404).json({ error: "Pedido não encontrado" }); return; }
 
     const invoice = await prisma.nfeInvoice.findUnique({ where: { order_id: orderId } });
@@ -127,7 +125,7 @@ export async function previewNfe(req: Request, res: Response) {
     const tenant = await fiscalTenant(tenantId, effectiveIssuerId ?? (await activeIssuerId(tenantId)));
 
     const warnings: string[] = [];
-    if (order.items.length === 0) warnings.push("Este pedido não tem produtos: NF-e é para mercadoria. Serviço sai pela NFS-e.");
+    if (order.items.length === 0) warnings.push(itemError ?? "Este pedido não tem produtos: NF-e é para mercadoria. Serviço sai pela NFS-e.");
     for (const it of order.items) {
       const ncm = digits(it.product?.ncm ?? it.ncm);
       if (ncm.length !== 8) warnings.push(`"${it.product?.name ?? it.name ?? "Item"}" está sem NCM de 8 dígitos.`);

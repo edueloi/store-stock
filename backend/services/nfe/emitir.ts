@@ -4,6 +4,7 @@ import path from "path";
 import type { Product } from "@prisma/client";
 
 import { prisma } from "../../config/prisma";
+import { loadFiscalOrder } from "../fiscal-order.service";
 import { env } from "../../config/env";
 import { decryptSecret } from "../../utils/secretCrypto";
 import { ensureNextNumberAtLeast, fiscalTenant, withIssuerAddress } from "../../utils/issuers";
@@ -26,8 +27,7 @@ function isGtinPrefixRejection(xMotivo: string | null): boolean {
   return !!xMotivo && /gtin.*prefixo|cean.*prefixo/i.test(xMotivo);
 }
 
-type OrderWithItems = NonNullable<Awaited<ReturnType<typeof loadOrder>>>;
-const loadOrder = (orderId: number) => prisma.order.findUnique({ where: { id: orderId }, include: { items: { include: { product: true } } } });
+type OrderWithItems = NonNullable<Awaited<ReturnType<typeof loadFiscalOrder>>["order"]>;
 
 /** Itens com produto de reserva quando o item é avulso (sem cadastro) — o mesmo critério do XML. */
 function itemsWithProduct(order: OrderWithItems, forceNoGtin = false) {
@@ -107,8 +107,9 @@ export async function regenerarDanfeNfe(orderId: number): Promise<{ ok: boolean;
   if (!invoice) return { ok: false, error: "NF-e não encontrada" };
   if (invoice.status !== "authorized" && invoice.status !== "cancelled") return { ok: false, error: "A NF-e ainda não foi autorizada" };
   if (!invoice.access_key || !invoice.danfe_path) return { ok: false, error: "Nota sem chave de acesso ou arquivo de DANFE" };
-  const order = await loadOrder(orderId);
+  const { order, itemError } = await loadFiscalOrder(orderId);
   if (!order) return { ok: false, error: "Pedido não encontrado" };
+  if (itemError) return { ok: false, error: itemError };
   const tenantRaw = await fiscalTenant(order.tenant_id, invoice.issuer_id);
   const tenant = tenantRaw ? await withIssuerAddress(tenantRaw, invoice.issuer_id) : tenantRaw;
   if (!tenant) return { ok: false, error: "Loja não encontrada" };
@@ -145,7 +146,7 @@ export async function emitirNfe(orderId: number): Promise<void> {
 }
 
 async function emitirNfeCore(orderId: number): Promise<void> {
-  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: { include: { product: true } } } });
+  const { order, itemError } = await loadFiscalOrder(orderId);
   if (!order) return;
   const invoice = await prisma.nfeInvoice.findUnique({ where: { order_id: orderId } });
   if (!invoice) return;
@@ -159,7 +160,10 @@ async function emitirNfeCore(orderId: number): Promise<void> {
     await prisma.nfeInvoice.update({ where: { id: invoice.id }, data: { status, rejection_code: code, rejection_reason: reason } });
   };
 
-  if (order.items.length === 0) { await fail("sem-itens", "Este pedido não tem produtos. A NF-e é para mercadorias; serviço sai pela NFS-e."); return; }
+  if (order.items.length === 0) {
+    await fail(itemError ? "itens-orcamento" : "sem-itens", itemError ?? "Este pedido não tem produtos. A NF-e é para mercadorias; serviço sai pela NFS-e.");
+    return;
+  }
   const recipient = invoice.recipient as unknown as NfeRecipient | null;
   const freight = (invoice.freight as unknown as NfeFreight | null) ?? { mode: "9", value: 0 };
   if (!recipient?.document || !recipient.address?.city_code) { await fail("sem-destinatario", "Destinatário incompleto. Preencha os dados do cliente e emita de novo."); return; }
