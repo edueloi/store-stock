@@ -238,6 +238,7 @@ export default function PetBooking() {
     if (service?.id !== s.id) {
       setDate("");
       setTime("");
+      setNotice("");
       setProfessionalId(null);
     }
     setService(s);
@@ -248,6 +249,7 @@ export default function PetBooking() {
     if (id !== professionalId) {
       setDate("");
       setTime("");
+      setNotice("");
     }
     setProfessionalId(id);
   };
@@ -402,10 +404,12 @@ export default function PetBooking() {
                   time={time}
                   refreshKey={refreshKey}
                   notice={notice}
+                  whatsappHref={whatsapp}
                   onChange={(d, t) => {
+                    // O aviso do "horário acabou de ser preenchido" some ao escolher outro horário ou outro dia.
+                    if (t || d !== date) setNotice("");
                     setDate(d);
                     setTime(t);
-                    if (t) setNotice("");
                   }}
                 />
               )}

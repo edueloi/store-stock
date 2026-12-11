@@ -48,7 +48,6 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
   }, [tabDate, month]);
 
   const onKeyDown = (e: React.KeyboardEvent, d: string) => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : e.key === "ArrowDown" ? 7 : e.key === "ArrowUp" ? -7 : 0;
     if (e.key === "PageDown" || e.key === "PageUp") {
       e.preventDefault();
       const delta = e.key === "PageDown" ? 1 : -1;
@@ -62,8 +61,13 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
       }
       return;
     }
-    if (!step) return;
+    const dow = parseYmd(d).getDay();
+    // Padrão WAI-ARIA do calendário: Home/End vão ao começo e ao fim da semana.
+    const step =
+      e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : e.key === "ArrowDown" ? 7 : e.key === "ArrowUp" ? -7 : e.key === "Home" ? -dow : e.key === "End" ? 6 - dow : null;
+    if (step === null) return;
     e.preventDefault();
+    if (step === 0) return;
     const base = parseYmd(d);
     const target = new Date(base.getFullYear(), base.getMonth(), base.getDate() + step);
     const key = ymd(target);
@@ -83,7 +87,8 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
   };
 
   return (
-    <div>
+    // Largura máxima: com os painéis empilhados (coluna de 590 a 700 px) os dias não podem virar blocos gigantes.
+    <div className="mx-auto w-full max-w-[23rem] @min-[640px]:max-w-none">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="font-display text-lg font-semibold tracking-tight text-stone-900" aria-live="polite">
           {monthLabel}
@@ -98,7 +103,7 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500" aria-hidden="true">
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500 sm:gap-1.5" aria-hidden="true">
         {WEEKDAYS.map((w) => (
           <span key={w} className="py-1">
             {w}
@@ -106,13 +111,15 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
         ))}
       </div>
 
-      <div role="group" aria-label={`Dias de ${monthLabel}`} aria-busy={loading} className={cn("mt-1 grid grid-cols-7 gap-1.5", loading && "animate-pulse motion-reduce:animate-none")}>
+      <div role="group" aria-label={`Dias de ${monthLabel}`} aria-busy={loading} className={cn("mt-1 grid grid-cols-7 gap-1 sm:gap-1.5", loading && "animate-pulse motion-reduce:animate-none")}>
         {cells.map((d, i) => {
           if (!d) return <span key={`e${i}`} aria-hidden="true" />;
           const isAvail = !loading && availSet.has(d);
           const sel = d === selected;
           const isToday = d === todayKey;
           const n = Number(d.slice(8));
+          // Enquanto o mês carrega não se afirma nada sobre o dia (o leitor de tela não deve ouvir "sem horários" de tudo).
+          const availText = loading ? "" : isAvail ? ", com horários disponíveis" : ", sem horários";
           return (
             <button
               key={d}
@@ -120,23 +127,25 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
               type="button"
               tabIndex={d === tabDate ? 0 : -1}
               aria-pressed={sel}
-              aria-disabled={!isAvail}
+              aria-disabled={loading ? undefined : !isAvail}
               aria-current={isToday ? "date" : undefined}
-              aria-label={`${n} de ${monthLabelRaw}, ${WEEKDAYS_FULL[parseYmd(d).getDay()]}${isToday ? ", hoje" : ""}${isAvail ? ", com horários disponíveis" : ", sem horários"}`}
+              aria-label={`${n} de ${monthLabelRaw}, ${WEEKDAYS_FULL[parseYmd(d).getDay()]}${isToday ? ", hoje" : ""}${availText}`}
               onClick={() => {
                 setFocusDate(d);
                 if (isAvail) onPick(d);
               }}
               onKeyDown={(e) => onKeyDown(e, d)}
               className={cn(
-                "relative flex aspect-square min-h-10 w-full items-center justify-center rounded-xl text-[15px] tabular-nums transition duration-150 motion-reduce:transition-none",
+                "relative flex h-11 w-full items-center justify-center rounded-xl text-[15px] tabular-nums transition duration-150 motion-reduce:transition-none",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--pb-ink)] focus-visible:ring-offset-2",
                 sel
-                  ? "bg-[var(--pb-solid)] font-bold text-[color:var(--pb-on)] shadow-[0_8px_16px_-8px_var(--pb-shadow)]"
+                  ? "bg-[var(--pb-solid)] font-bold text-[color:var(--pb-on)] shadow-[0_8px_16px_-8px_var(--pb-shadow)] inset-ring-2 inset-ring-[color:var(--pb-ink)]"
                   : isAvail
-                    ? "bg-[var(--pb-soft)] font-semibold text-[color:var(--pb-ink)] hover:bg-[var(--pb-softer)] active:scale-95"
-                    : "cursor-not-allowed font-medium text-stone-300",
-                isToday && !sel && "ring-2 ring-inset ring-[color:var(--pb-ink)]/45",
+                    ? cn(
+                        "bg-[var(--pb-soft)] font-semibold text-[color:var(--pb-ink)] hover:bg-[var(--pb-softer)] active:scale-95",
+                        isToday ? "inset-ring-2 inset-ring-[color:var(--pb-ink)]/45" : "inset-ring-1 inset-ring-[color:var(--pb-ink)]/15"
+                      )
+                    : "cursor-not-allowed font-medium text-stone-400",
                 isToday && "after:absolute after:bottom-1 after:h-1 after:w-1 after:rounded-full after:bg-current"
               )}
             >
@@ -146,15 +155,16 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
         })}
       </div>
 
-      <ul className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-stone-600" aria-hidden="true">
+      {/* Legenda: no celular some para a lista de horários aparecer mais cedo (as cores se explicam sozinhas) */}
+      <ul className="mt-4 hidden flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-stone-600 sm:flex" aria-hidden="true">
         <li className="flex items-center gap-1.5">
-          <span className="h-3.5 w-3.5 rounded-md bg-[var(--pb-softer)] ring-1 ring-inset ring-[var(--pb-ink)]/25" /> Com horários
+          <span className="h-3.5 w-3.5 rounded-md bg-[var(--pb-soft)] inset-ring-1 inset-ring-[color:var(--pb-ink)]/15" /> Com horários
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-3.5 w-3.5 rounded-md bg-[var(--pb-solid)]" /> Escolhido
+          <span className="h-3.5 w-3.5 rounded-md bg-[var(--pb-solid)] inset-ring-2 inset-ring-[color:var(--pb-ink)]" /> Escolhido
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-3.5 w-3.5 rounded-md border border-stone-200 bg-white" /> Sem horários
+          <span className="h-3.5 w-3.5 rounded-md border border-stone-300 bg-white" /> Sem horários
         </li>
       </ul>
     </div>
