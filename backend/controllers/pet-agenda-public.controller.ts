@@ -189,7 +189,7 @@ export const getManifest = handle(async (req, res) => {
   res.setHeader("Cache-Control", "public, max-age=3600");
   res.send(JSON.stringify({
     name: settings.page_title || tenant.name,
-    short_name: tenant.name.slice(0, 12),
+    short_name: tenant.name.slice(0, 12).replace(/[^\p{L}\p{N}]+$/u, "").trim() || tenant.name.slice(0, 12),
     start_url: start,
     scope: start,
     id: start,

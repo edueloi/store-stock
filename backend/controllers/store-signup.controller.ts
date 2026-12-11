@@ -15,7 +15,7 @@ import { isReservedSubdomain, normalizeSubdomain } from "../utils/tenant-domain"
 const TRIAL_DAYS = Number(process.env.STORE_SIGNUP_TRIAL_DAYS || 14);
 const SUBSCRIPTION_AMOUNT = Number(process.env.STORE_SIGNUP_AMOUNT || 150);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const BUSINESS_TYPES = new Set(["serralheria", "vidracaria", "eletrica", "oficina", "roupas", "construcao", "otica", "mercado", "pet", "outro"]);
+const BUSINESS_TYPES = new Set(["serralheria", "vidracaria", "eletrica", "oficina", "roupas", "construcao", "otica", "mercado", "pet", "outro", "moda", "material-de-construcao", "servicos", "agro"]);
 
 const clean = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
@@ -98,6 +98,8 @@ export async function storeSignup(req: Request, res: Response) {
           trial_ends_at: trialEndsAt,
           subscription_amount: SUBSCRIPTION_AMOUNT,
           setup_completed_at: now,
+          // Ramo pet (banho e tosa): já nasce com a Agenda Pet liberada e a vitrine no tema pet.
+          ...(businessType === "pet" ? { pet_enabled: true, template_id: "pet" } : {}),
         },
       });
       await tx.user.create({ data: { tenant_id: tenant.id, name: ownerName, email, password: passwordHash, role: "admin" } });
