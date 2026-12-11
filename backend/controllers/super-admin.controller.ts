@@ -264,6 +264,7 @@ export async function updateManagedTenant(req: Request, res: Response) {
     fluxoProducaoEnabled,
     graficaEnabled,
     foodEnabled,
+    petEnabled,
     graficaSystemEnabled,
     planId,
   } = req.body;
@@ -289,7 +290,7 @@ export async function updateManagedTenant(req: Request, res: Response) {
         plan_id: planId !== undefined ? (planId ? Number(planId) : null) : undefined,
         subscription_amount: planId !== undefined && selectedPlan ? selectedPlan.price : subscriptionAmount !== undefined ? Number(subscriptionAmount) || 0 : undefined,
         fluxo_producao_enabled: planId !== undefined && selectedPlan ? selectedFeatures.includes("fluxo_producao") : fluxoProducaoEnabled !== undefined ? !!fluxoProducaoEnabled : undefined,
-        pet_enabled: planId !== undefined && selectedPlan ? selectedFeatures.includes("agenda_pet") : undefined,
+        pet_enabled: planId !== undefined && selectedPlan ? selectedFeatures.includes("agenda_pet") : petEnabled !== undefined ? !!petEnabled : undefined,
         grafica_enabled: planId !== undefined && selectedPlan ? selectedFeatures.includes("grafica") : graficaEnabled !== undefined ? !!graficaEnabled : undefined,
         food_enabled: foodEnabled !== undefined ? !!foodEnabled : undefined,
         grafica_system_enabled: graficaSystemEnabled !== undefined ? !!graficaSystemEnabled : undefined,

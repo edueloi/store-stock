@@ -270,10 +270,11 @@ export default function SuperAdminDashboard() {
     fluxoProducaoEnabled: boolean;
     graficaEnabled: boolean;
     foodEnabled: boolean;
+    petEnabled: boolean;
     graficaSystemEnabled: boolean;
   };
   const [editingTenant, setEditingTenant] = useState<ManagedTenant | null>(null);
-  const [editForm, setEditForm] = useState<EditForm>({ tenantName: "", whatsapp: "", userName: "", userEmail: "", userPassword: "", fluxoProducaoEnabled: false, graficaEnabled: false, foodEnabled: false, graficaSystemEnabled: false });
+  const [editForm, setEditForm] = useState<EditForm>({ tenantName: "", whatsapp: "", userName: "", userEmail: "", userPassword: "", fluxoProducaoEnabled: false, graficaEnabled: false, foodEnabled: false, petEnabled: false, graficaSystemEnabled: false });
   const [editSaving, setEditSaving] = useState(false);
   const [showEditPwd, setShowEditPwd] = useState(false);
   const [editTab, setEditTab] = useState<EditTab>("store");
@@ -290,6 +291,7 @@ export default function SuperAdminDashboard() {
       fluxoProducaoEnabled: !!tenant.fluxo_producao_enabled,
       graficaEnabled: !!tenant.grafica_enabled,
       foodEnabled: !!tenant.food_enabled,
+      petEnabled: !!tenant.pet_enabled,
       graficaSystemEnabled: !!tenant.grafica_system_enabled,
     });
     setShowEditPwd(false);
@@ -304,7 +306,7 @@ export default function SuperAdminDashboard() {
       // 1. Update tenant (name + whatsapp + módulos habilitados)
       const tRes = await fetch(`/api/super-admin/tenants/${editingTenant.id}`, {
         method: "PATCH", headers: apiHeaders(),
-        body: JSON.stringify({ name: editForm.tenantName, whatsapp: editForm.whatsapp, fluxoProducaoEnabled: editForm.fluxoProducaoEnabled, graficaEnabled: editForm.graficaEnabled, foodEnabled: editForm.foodEnabled, graficaSystemEnabled: editForm.graficaSystemEnabled }),
+        body: JSON.stringify({ name: editForm.tenantName, whatsapp: editForm.whatsapp, fluxoProducaoEnabled: editForm.fluxoProducaoEnabled, graficaEnabled: editForm.graficaEnabled, foodEnabled: editForm.foodEnabled, petEnabled: editForm.petEnabled, graficaSystemEnabled: editForm.graficaSystemEnabled }),
       });
       const tData = (await tRes.json()) as ManagedTenant & { error?: string };
       if (!tRes.ok) { showToast("error", tData.error || "Erro ao salvar loja."); return; }
@@ -1093,6 +1095,13 @@ export default function SuperAdminDashboard() {
                         <p className="text-[11px] text-slate-500">Adega, bar, lanchonete ou conveniência: libera o cardápio digital (mesa, balcão, retirada e entrega) e as comandas</p>
                       </div>
                       <Switch checked={editForm.foodEnabled} aria-label="Estabelecimento alimentício" onChange={(checked) => setEditForm(f => ({ ...f, foodEnabled: checked }))} />
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-slate-800">Agenda Pet (banho, tosa e serviços pet)</p>
+                        <p className="text-[11px] text-slate-500">Pet shop e banho e tosa: libera a agenda com horários, pets e tutores, registro de atendimento, avisos pelo WhatsApp e a página de agendamento. Deixa o menu da loja mais enxuto (sem técnicos, vendedores, notas fiscais, O.S. etc.)</p>
+                      </div>
+                      <Switch checked={editForm.petEnabled} aria-label="Agenda Pet" onChange={(checked) => setEditForm(f => ({ ...f, petEnabled: checked }))} />
                     </div>
                     <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
                       <div className="min-w-0">
