@@ -51,6 +51,7 @@ import {
   SlidersHorizontal,
   QrCode as QrCodeIcon,
   RotateCcw,
+  MessageCircle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useStatusBarStyle } from "../../lib/nativeChrome";
@@ -853,6 +854,7 @@ export default function AdminDashboard() {
         { icon: Users,          label: "Profissionais",       path: "/admin/agenda-pet/profissionais", key: "agenda_pet" },
         { icon: Clock3,         label: "Horários & Folgas",   path: "/admin/agenda-pet/horarios",      key: "agenda_pet" },
         { icon: Link2,          label: "Página de agendamento", path: "/admin/agenda-pet/pagina",      key: "agenda_pet" },
+        { icon: MessageCircle,  label: "Mensagens Pet",       path: "/admin/agenda-pet/mensagens",     key: "agenda_pet" },
       ],
     },
     {
@@ -1261,7 +1263,7 @@ export default function AdminDashboard() {
               <Menu size={16} />
             </IconButton>
             <h1 className="truncate text-sm font-medium leading-none text-slate-900">
-              {menuItems.find(m => m.path === location.pathname)?.label || (location.pathname === "/admin/personalizar-menu" ? "Personalizar menu" : location.pathname === "/admin/agenda-pet/mensagens" ? "Mensagens da Agenda Pet" : "Dashboard")}
+              {menuItems.find(m => m.path === location.pathname)?.label || (location.pathname === "/admin/personalizar-menu" ? "Personalizar menu" : "Dashboard")}
             </h1>
             <span className="hidden items-center gap-1.5 text-[11px] font-medium leading-none text-blue-600 sm:flex">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-blue-500" />
