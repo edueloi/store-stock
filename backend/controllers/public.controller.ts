@@ -96,6 +96,7 @@ function publicTenant(tenant: any) {
     address_zip: tenant.address_zip,
     show_address: tenant.show_address,
     template_id: tenant.template_id,
+    pet_enabled: tenant.pet_enabled,
     about_text: tenant.about_text,
     hero_tagline: tenant.hero_tagline,
     footer_text: tenant.footer_text,

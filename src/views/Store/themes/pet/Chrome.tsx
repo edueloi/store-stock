@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Facebook, Heart, Instagram, Menu, MessageCircle, PawPrint, Search, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, CalendarCheck2, Facebook, Heart, Instagram, Menu, MessageCircle, PawPrint, Search, ShoppingBag, X } from "lucide-react";
 import { detectAnimal } from "./animals";
 import { useKit } from "./lib";
 import "./styles.css";
@@ -33,6 +33,8 @@ export function Header() {
     { name: "Início", to: path() },
     { name: "Catálogo", to: path("/catalogo") },
     { name: "Nossa loja", to: path("/sobre") },
+    // Lojas com a Agenda Pet: atalho em destaque para o agendamento de banho e tosa.
+    ...(tenant.pet_enabled ? [{ name: "Agendar banho e tosa", to: path("/agendar"), cta: true }] : []),
   ];
   const current = (to: string) => pathname === to.split("?")[0];
 
@@ -57,7 +59,7 @@ export function Header() {
           </div>
         </div>
         <nav className="pet-strip" aria-label="Principal">
-          {links.map((l) => <Link key={l.to} to={l.to} aria-current={current(l.to) ? "page" : undefined}>{l.name}</Link>)}
+          {links.map((l) => <Link key={l.to} to={l.to} className={"cta" in l && l.cta ? "pet-strip-cta" : undefined} aria-current={current(l.to) ? "page" : undefined}>{"cta" in l && l.cta && <CalendarCheck2 size={16} />}{l.name}</Link>)}
           {usedCategories.slice(0, 5).map((c) => {
             const { Icon } = detectAnimal(c.name);
             return <Link key={c.id} to={path(`/catalogo?cat=${c.id}`)} className="pet-strip-cat"><Icon size={16} />{c.name}</Link>;
@@ -115,6 +117,7 @@ export function Footer() {
               <li><Link to={path()}>Início</Link></li>
               <li><Link to={path("/catalogo")}>Catálogo</Link></li>
               <li><Link to={path("/sobre")}>Nossa loja</Link></li>
+              {tenant.pet_enabled && <li><Link to={path("/agendar")}>Agendar banho e tosa</Link></li>}
             </ul>
           </div>
           {usedCategories.length > 0 && (

@@ -49,6 +49,8 @@
 .pet-strip::-webkit-scrollbar { display: none; }
 .pet-strip a { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 16px; border-radius: 999px; font-size: 15px; font-weight: 700; color: var(--pt-ink); }
 .pet-strip a:hover { background: var(--pt-sand); }
+.pet-strip a.pet-strip-cta { background: var(--pt-accent); color: #fff; box-shadow: 0 3px 0 var(--pt-accent-d); }
+.pet-strip a.pet-strip-cta:hover { background: var(--pt-accent); filter: brightness(1.05); }
 .pet-strip a[aria-current="page"] { background: var(--pt-ink); color: #fff; }
 .pet-strip-cat { background: #fff; border: 2px solid var(--pt-line); }
 .pet-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(43, 35, 64, .5); }

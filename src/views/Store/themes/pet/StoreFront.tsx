@@ -53,6 +53,7 @@ export default function StoreFront() {
               </h1>
               <p className="pet-lead">{tenant.about_text || "Alimentos, brinquedos, higiene e acessórios escolhidos com carinho para o seu melhor amigo."}</p>
               <div className="pet-hero-cta">
+                {tenant.pet_enabled && <Link to={path("/agendar")} className="pet-btn pet-btn--sun">Agendar banho e tosa <ArrowRight size={20} /></Link>}
                 <Link to={path("/catalogo")} className="pet-btn">{sf.hero_button_label || "Ver produtos"} <ArrowRight size={20} /></Link>
                 <Link to={path("/sobre")} className="pet-btn pet-btn--light">Conheça a loja</Link>
               </div>
