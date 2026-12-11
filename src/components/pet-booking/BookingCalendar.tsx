@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Card, PbIconButton } from "./ui";
+import { PbIconButton } from "./ui";
 import { cn } from "../../lib/utils";
 import { parseYmd, ymd } from "./utils";
 
 // O Calendar do kit é um seletor de dias bloqueados (sem navegação controlada, sem disponibilidade vinda da API),
 // então a página tem este calendário próprio. Os botões de mês usam o IconButton do kit.
+// Não tem cartão próprio: quem usa (DateTimeStep) coloca dentro do painel da esquerda.
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const WEEKDAYS_FULL = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
@@ -82,28 +83,30 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
   };
 
   return (
-    <Card className="mx-auto w-full max-w-md p-3 sm:p-4 md:max-w-none lg:mx-0 lg:max-w-md xl:max-w-none">
-      <div className="mb-2 flex items-center justify-between">
-        <PbIconButton aria-label="Mês anterior" onClick={() => onMonth(-1)} disabled={!canPrev}>
-          <ChevronLeft />
-        </PbIconButton>
-        <h3 className="font-display text-base font-semibold text-stone-900" aria-live="polite">
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="font-display text-lg font-semibold tracking-tight text-stone-900" aria-live="polite">
           {monthLabel}
         </h3>
-        <PbIconButton aria-label="Próximo mês" onClick={() => onMonth(1)} disabled={!canNext}>
-          <ChevronRight />
-        </PbIconButton>
+        <div className="-mr-2 flex items-center gap-0.5">
+          <PbIconButton aria-label="Mês anterior" onClick={() => onMonth(-1)} disabled={!canPrev}>
+            <ChevronLeft />
+          </PbIconButton>
+          <PbIconButton aria-label="Próximo mês" onClick={() => onMonth(1)} disabled={!canNext}>
+            <ChevronRight />
+          </PbIconButton>
+        </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase text-stone-600" aria-hidden="true">
+      <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500" aria-hidden="true">
         {WEEKDAYS.map((w) => (
-          <span key={w} className="py-1.5">
+          <span key={w} className="py-1">
             {w}
           </span>
         ))}
       </div>
 
-      <div role="group" aria-label={`Dias de ${monthLabel}`} aria-busy={loading} className={cn("mt-1 grid grid-cols-7 gap-1", loading && "animate-pulse")}>
+      <div role="group" aria-label={`Dias de ${monthLabel}`} aria-busy={loading} className={cn("mt-1 grid grid-cols-7 gap-1.5", loading && "animate-pulse motion-reduce:animate-none")}>
         {cells.map((d, i) => {
           if (!d) return <span key={`e${i}`} aria-hidden="true" />;
           const isAvail = !loading && availSet.has(d);
@@ -126,14 +129,15 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
               }}
               onKeyDown={(e) => onKeyDown(e, d)}
               className={cn(
-                "relative mx-auto flex aspect-square w-full max-w-[52px] items-center justify-center rounded-full text-[15px] tabular-nums transition duration-150 motion-reduce:transition-none",
+                "relative flex aspect-square min-h-10 w-full items-center justify-center rounded-xl text-[15px] tabular-nums transition duration-150 motion-reduce:transition-none",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--pb-ink)] focus-visible:ring-offset-2",
                 sel
                   ? "bg-[var(--pb-solid)] font-bold text-[color:var(--pb-on)] shadow-[0_8px_16px_-8px_var(--pb-shadow)]"
                   : isAvail
-                    ? "bg-[var(--pb-soft)] font-bold text-[color:var(--pb-ink)] hover:bg-[var(--pb-softer)] active:scale-95"
-                    : "cursor-not-allowed font-medium text-stone-400",
-                isToday && "after:absolute after:bottom-1.5 after:h-1 after:w-1 after:rounded-full after:bg-current"
+                    ? "bg-[var(--pb-soft)] font-semibold text-[color:var(--pb-ink)] hover:bg-[var(--pb-softer)] active:scale-95"
+                    : "cursor-not-allowed font-medium text-stone-300",
+                isToday && !sel && "ring-2 ring-inset ring-[color:var(--pb-ink)]/45",
+                isToday && "after:absolute after:bottom-1 after:h-1 after:w-1 after:rounded-full after:bg-current"
               )}
             >
               {n}
@@ -142,17 +146,17 @@ export default function BookingCalendar({ month, today, availSet, loading, selec
         })}
       </div>
 
-      <ul className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-stone-100 pt-3 text-xs text-stone-600" aria-hidden="true">
+      <ul className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-stone-600" aria-hidden="true">
         <li className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full bg-[var(--pb-softer)] ring-1 ring-inset ring-[var(--pb-ink)]/30" /> Com horários
+          <span className="h-3.5 w-3.5 rounded-md bg-[var(--pb-softer)] ring-1 ring-inset ring-[var(--pb-ink)]/25" /> Com horários
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full bg-[var(--pb-solid)]" /> Escolhido
+          <span className="h-3.5 w-3.5 rounded-md bg-[var(--pb-solid)]" /> Escolhido
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full border border-stone-300 bg-white" /> Sem horários
+          <span className="h-3.5 w-3.5 rounded-md border border-stone-200 bg-white" /> Sem horários
         </li>
       </ul>
-    </Card>
+    </div>
   );
 }
