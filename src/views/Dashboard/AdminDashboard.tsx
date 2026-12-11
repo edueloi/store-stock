@@ -34,6 +34,9 @@ import {
   Barcode,
   Calculator,
   Wrench,
+  PawPrint,
+  Scissors,
+  CalendarCheck2,
   ClipboardList,
   FileCheck,
   Terminal,
@@ -64,6 +67,7 @@ import OnboardingTour, { maybeAutoStartTour, type OnboardingTourHandle } from ".
 
 // Sub-views
 const Home = lazyRetry(() => import("./Home"));
+const AgendaPet = lazyRetry(() => import("./AgendaPet"));
 const Inventory = lazyRetry(() => import("./Inventory")); // This will be "Catálogo"
 const Stock = lazyRetry(() => import("./Stock")); // This will be "Estoque"
 const PDV = lazyRetry(() => import("./PDV"));
@@ -840,6 +844,18 @@ export default function AdminDashboard() {
 
   const allMenuGroups = [
     {
+      // Só aparece nas lojas com a Agenda Pet liberada (banho, tosa e outros serviços pet).
+      label: "Pet",
+      items: [
+        { icon: CalendarCheck2, label: "Agenda",              path: "/admin/agenda-pet",               key: "agenda_pet" },
+        { icon: PawPrint,       label: "Pets & Tutores",      path: "/admin/agenda-pet/pets",          key: "agenda_pet" },
+        { icon: Scissors,       label: "Serviços Pet",        path: "/admin/agenda-pet/servicos",      key: "agenda_pet" },
+        { icon: Users,          label: "Profissionais",       path: "/admin/agenda-pet/profissionais", key: "agenda_pet" },
+        { icon: Clock3,         label: "Horários & Folgas",   path: "/admin/agenda-pet/horarios",      key: "agenda_pet" },
+        { icon: Link2,          label: "Página de agendamento", path: "/admin/agenda-pet/pagina",      key: "agenda_pet" },
+      ],
+    },
+    {
       label: "Operação",
       items: [
         { icon: LayoutDashboard, label: "Visão Geral",   path: "/admin",                key: "dashboard" },
@@ -933,17 +949,25 @@ export default function AdminDashboard() {
   // independente de role/permissão individual) — some do menu pra todo mundo se desligado.
   const tenantModuleGate: Record<string, boolean> = {
     fluxo_producao: !!currentUser?.fluxo_producao_enabled,
+    agenda_pet: !!currentUser?.pet_enabled,
     cardapio_qr: !!currentUser?.food_enabled,
     sistema_grafica: graficaEnabled,
   };
   const isTenantModuleEnabled = (key: string) => tenantModuleGate[key] ?? true;
+  // Loja de banho e tosa (Agenda Pet): menu mais limpo, sem o que é de oficina/indústria/fiscal.
+  const PET_HIDDEN_PATHS = new Set([
+    "/admin/notas-fiscais", "/admin/maquininhas", "/admin/orcamentos", "/admin/ordens-servico", "/admin/fluxo-producao",
+    "/admin/consignacoes", "/admin/trocas-devolucoes", "/admin/vendedores", "/admin/tecnicos", "/admin/servicos",
+    "/admin/markup", "/admin/etiquetas", "/admin/cardapio-qr", "/admin/sistema-grafica",
+  ]);
+  const isHiddenForPet = (path: string) => !!currentUser?.pet_enabled && PET_HIDDEN_PATHS.has(path);
 
   const slugify = (label: string) => label.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   // Grupos já filtrados por permissão/plano; o layout do usuário só reorganiza o que sobra daqui.
   const permittedGroups: MenuGroupDef[] = allMenuGroups.map((g) => ({
     id: slugify(g.label),
     label: g.label,
-    items: g.items.filter((item) => canSeeMenu(item.key) && isTenantModuleEnabled(item.key)),
+    items: g.items.filter((item) => canSeeMenu(item.key) && isTenantModuleEnabled(item.key) && !isHiddenForPet(item.path)),
   }));
   const menuGroups = resolveMenu(permittedGroups, activeLayout(menuProfiles), Link2).groups;
 
@@ -1304,6 +1328,7 @@ export default function AdminDashboard() {
               <Route path="vendedores" element={<Sellers />} />
               <Route path="tecnicos" element={<Technicians />} />
               <Route path="servicos"   element={<Services />} />
+              <Route path="agenda-pet/*" element={<AgendaPet />} />
               <Route path="whatsapp"   element={<WhatsappChannelConfig />} />
               <Route path="atendimento/bot" element={<WhatsappAtendimento view="bot" />} />
               <Route path="atendimento/fila" element={<WhatsappAtendimento view="queued" />} />

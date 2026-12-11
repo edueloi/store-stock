@@ -17,11 +17,14 @@ import { getStoredUser } from "./lib/session";
 import { isTenantSubdomainHost } from "./views/Store/store-routing";
 import { useRemotePrintBridge } from "./hooks/useRemotePrintBridge";
 const DigitalMenu = lazyRetry(() => import("./views/Menu/DigitalMenu"));
+const PetBooking = lazyRetry(() => import("./views/Public/PetBooking"));
 
 function HostAwareEntry() {
   if (isTenantSubdomainHost()) {
     // Cardápio digital: tela própria, separada do site da loja.
     if (window.location.pathname.startsWith("/cardapio")) return <DigitalMenu />;
+    // Agendamento online de serviços pet (página pública própria da loja).
+    if (window.location.pathname.startsWith("/agendar")) return <PetBooking />;
     return <StoreLayout />;
   }
 
@@ -59,6 +62,7 @@ export default function App() {
         <Route path="/admin/*" element={<AdminDashboard />} />
         <Route path="/super-admin/*" element={<SuperAdminDashboard />} />
         <Route path="/s/:slug/cardapio/*" element={<DigitalMenu />} />
+        <Route path="/s/:slug/agendar/*" element={<PetBooking />} />
         <Route path="/s/:slug/*" element={<StoreLayout />} />
         <Route path="/*" element={<HostAwareEntry />} />
       </Routes>

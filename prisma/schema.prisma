@@ -87,6 +87,8 @@ model Tenant {
 
   // --- Módulos habilitados por tenant (liberado manualmente pelo Super Admin) ---
   fluxo_producao_enabled Boolean @default(false)
+  // Agenda Pet (banho/tosa e outros serviços com horários e página pública de agendamento).
+  pet_enabled Boolean @default(false)
   // Libera as etapas "Aguardando arte"/"Arte finalizada" no fluxo de Ordem de Serviço —
   // só faz sentido pra lojas do ramo gráfico; para os demais ramos (roupa, eletrônicos,
   // etc.) essas etapas ficam ocultas e inacessíveis mesmo para admin.
@@ -188,6 +190,12 @@ model Tenant {
   store_payment_gateways StorePaymentGateway[]
   store_charges          StoreCharge[]
   issuers                TenantIssuer[]
+  pet_services           PetService[]
+  pet_professionals      PetProfessional[]
+  pet_schedule_settings  PetScheduleSettings?
+  pet_time_off           PetTimeOff[]
+  pet_patients           PetPatient[]
+  pet_appointments       PetAppointment[]
 
   @@map("tenants")
 }
@@ -2554,4 +2562,166 @@ model AffiliateLink {
 
   @@unique([affiliate_id, campaign])
   @@map("affiliate_links")
+}
+
+// ===================== Agenda Pet =====================
+// Ver docs/agenda-pet.md. Todas as tabelas têm tenant_id; fuso fixo America/Sao_Paulo (-03:00).
+model PetService {
+  id            Int      @id @default(autoincrement())
+  tenant_id     Int
+  name          String
+  description   String?  @db.Text
+  price         Decimal  @db.Decimal(10, 2)
+  duration_min  Int      @default(30)
+  species       String   @default("all") // all | dog | cat | other
+  price_by_size Json? // {"small":50,"medium":70,"large":90}
+  color         String?
+  image_url     String?
+  is_active     Boolean  @default(true)
+  sort_order    Int      @default(0)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  tenant       Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  appointments PetAppointment[]
+
+  @@index([tenant_id, is_active])
+  @@map("pet_services")
+}
+
+model PetProfessional {
+  id          Int      @id @default(autoincrement())
+  tenant_id   Int
+  name        String
+  photo_url   String?
+  specialty   String?
+  color       String?
+  service_ids Json? // null = faz todos os serviços
+  is_active   Boolean  @default(true)
+  sort_order  Int      @default(0)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  tenant       Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  appointments PetAppointment[]
+  time_off     PetTimeOff[]
+
+  @@index([tenant_id, is_active])
+  @@map("pet_professionals")
+}
+
+model PetScheduleSettings {
+  id               Int      @id @default(autoincrement())
+  tenant_id        Int      @unique
+  slot_step_min    Int      @default(30)
+  min_notice_hours Int      @default(2)
+  max_advance_days Int      @default(60)
+  auto_confirm     Boolean  @default(true)
+  capacity         Int      @default(1)
+  cancel_limit_hours Int    @default(4)
+  weekly_hours     Json
+  page_title       String?
+  page_intro       String?  @db.Text
+  cover_url        String?
+  accent_color     String?
+  booking_enabled  Boolean  @default(true)
+  notify_whatsapp  Boolean  @default(true)
+  // Modelos de mensagem por evento (confirmation, reminder, ready, cancelled, rescheduled, thanks) e liga/desliga por evento
+  messages             Json?
+  msg_enabled          Json?
+  reminder_hours_before Int   @default(24) // 0 = lembrete desligado
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@map("pet_schedule_settings")
+}
+
+model PetTimeOff {
+  id              Int      @id @default(autoincrement())
+  tenant_id       Int
+  professional_id Int?
+  start_at        DateTime
+  end_at          DateTime
+  reason          String?
+  created_at      DateTime @default(now())
+
+  tenant       Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  professional PetProfessional? @relation(fields: [professional_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, start_at])
+  @@index([professional_id])
+  @@map("pet_time_off")
+}
+
+model PetPatient {
+  id          Int       @id @default(autoincrement())
+  tenant_id   Int
+  customer_id Int?
+  tutor_name  String
+  tutor_phone String
+  tutor_email String?
+  pet_name    String
+  species     String    @default("dog") // dog | cat | other
+  breed       String?
+  size        String    @default("medium") // small | medium | large
+  birth_date  DateTime? @db.Date
+  notes       String?   @db.Text
+  photo_url   String?
+  allergies   String?   @db.Text
+  weight_kg   Decimal?  @db.Decimal(5, 2)
+  coat_type   String? // curto | medio | longo | duplo | cacheado
+  grooming_preferences String? @db.Text
+  vaccines_ok Boolean?
+  vet_notes   String?   @db.Text
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  tenant       Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  appointments PetAppointment[]
+
+  @@unique([tenant_id, tutor_phone, pet_name])
+  @@index([tenant_id, pet_name])
+  @@map("pet_patients")
+}
+
+model PetAppointment {
+  id              Int       @id @default(autoincrement())
+  tenant_id       Int
+  code            String    @unique
+  patient_id      Int
+  service_id      Int
+  professional_id Int?
+  start_at        DateTime
+  end_at          DateTime
+  status          String    @default("confirmed") // pending | confirmed | checked_in | in_progress | ready | done | cancelled | no_show
+  source          String    @default("public") // public | admin
+  price           Decimal   @db.Decimal(10, 2)
+  notes           String?   @db.Text
+  cancel_reason   String?
+  cancelled_at    DateTime?
+  checked_in_at   DateTime?
+  started_at      DateTime?
+  ready_at        DateTime?
+  picked_up_at    DateTime?
+  record          Json? // registro do atendimento (banho/tosa)
+  before_photo_url String?
+  after_photo_url  String?
+  reminder_sent_at DateTime?
+  notifications   Json? // [{type, at, via, ok}]
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  tenant       Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  patient      PetPatient       @relation(fields: [patient_id], references: [id], onDelete: Restrict)
+  service      PetService       @relation(fields: [service_id], references: [id], onDelete: Restrict)
+  professional PetProfessional? @relation(fields: [professional_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, start_at])
+  @@index([tenant_id, professional_id, start_at])
+  @@index([status, reminder_sent_at, start_at])
+  @@index([patient_id])
+  @@index([service_id])
+  @@map("pet_appointments")
 }

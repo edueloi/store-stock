@@ -10,6 +10,7 @@ import { env } from "./config/env";
 import { seedDefaultTenant } from "./services/seed.service";
 import { startWhatsappMaintenanceLoop, startFinanceAlertsLoop } from "./services/whatsapp.service";
 import { startPointsReminderLoop } from "./services/loyalty-notifications.service";
+import { startPetReminderLoop } from "./services/pet-agenda/notify";
 import { startPushNotificationsLoop } from "./services/push-notifications.service";
 import { startPlatformBillingSuspensionLoop } from "./services/billing/platform-billing-suspension.service";
 import { startEmailReportsCron } from "./services/email-reports.service";
@@ -90,6 +91,7 @@ export async function startServer() {
   startWhatsappMaintenanceLoop();
   startFinanceAlertsLoop();
   startPointsReminderLoop();
+  startPetReminderLoop();
   startQuoteExpirationLoop();
   startPushNotificationsLoop();
   startPlatformBillingSuspensionLoop();

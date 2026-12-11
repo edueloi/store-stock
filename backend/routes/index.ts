@@ -54,6 +54,8 @@ import affiliatesRoutes from "./affiliates.routes";
 import affiliatesAdminRoutes from "./affiliates-admin.routes";
 import affiliatesExternalRoutes from "./affiliates-external.routes";
 import storeSignupRoutes from "./store-signup.routes";
+import petAgendaRoutes from "./pet-agenda.routes";
+import petAgendaPublicRoutes from "./pet-agenda-public.routes";
 
 export function registerRoutes(app: Express) {
   // Serve uploaded images
@@ -70,6 +72,7 @@ export function registerRoutes(app: Express) {
 
   app.use("/api", graficaSyncNotifier); // avisa o grafica quando a loja ligada a ele muda
   app.use("/api/internal/sync", internalSyncRoutes); // grafica-system (token próprio, desligado sem SYNC_TOKEN)
+  app.use("/api/public/pet-agenda/:slug", petAgendaPublicRoutes); // antes de /api/public (genérico)
   app.use("/api/public", publicRoutes);
   app.use("/api/auth", authRoutes);
   // Diz ao painel se o usuário logado está restrito às próprias O.S./comissões (técnico/vendedor com "ver só o meu").
@@ -115,4 +118,5 @@ export function registerRoutes(app: Express) {
   app.use("/api/external", externalApiRoutes);
   app.use("/api/store-dashboard", storeDashboardRoutes);
   app.use("/api/fiscal-codes", fiscalCodesRoutes);
+  app.use("/api/pet-agenda", petAgendaRoutes);
 }

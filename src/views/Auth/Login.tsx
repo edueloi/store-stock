@@ -114,6 +114,7 @@ export default function Login() {
       saveSession(data.token, {
         ...data.user,
         fluxo_producao_enabled: !!data.tenant?.fluxo_producao_enabled,
+        pet_enabled: !!data.tenant?.pet_enabled,
         grafica_enabled: !!data.tenant?.grafica_enabled,
         food_enabled: !!data.tenant?.food_enabled,
         grafica_system_enabled: !!data.tenant?.grafica_system_enabled,

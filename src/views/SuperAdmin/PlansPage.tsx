@@ -26,7 +26,7 @@ const FEATURE_GROUPS = [
   { title: "Vendas", items: [["pdv", "PDV e caixa"], ["orders", "Pedidos"], ["orcamentos", "Orçamentos"], ["consignacoes", "Consignações"]] },
   { title: "Produtos", items: [["catalog", "Catálogo digital"], ["stock", "Estoque"], ["categories", "Categorias"], ["suppliers", "Fornecedores"], ["etiquetas", "Etiquetas"]] },
   { title: "Financeiro", items: [["finance", "Fluxo de caixa"], ["contas_receber", "Contas a receber"], ["contas_pagar", "Contas a pagar"], ["relatorio_financeiro", "Relatórios financeiros"]] },
-  { title: "Serviços e gestão", items: [["ordens_servico", "Ordens de serviço"], ["fluxo_producao", "Fluxo de produção"], ["grafica", "Recursos para gráfica"], ["analytics", "Analytics"], ["loyalty", "Fidelidade"], ["whatsapp", "WhatsApp"]] },
+  { title: "Serviços e gestão", items: [["ordens_servico", "Ordens de serviço"], ["fluxo_producao", "Fluxo de produção"], ["grafica", "Recursos para gráfica"], ["analytics", "Analytics"], ["loyalty", "Fidelidade"], ["whatsapp", "WhatsApp"], ["agenda_pet", "Agenda Pet (banho, tosa e serviços)"]] },
 ] as const;
 
 type PlanDraft = {

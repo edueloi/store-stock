@@ -177,6 +177,7 @@ export interface Tenant {
   auto_print_receipt?: boolean;
   receipt_copies?: number;
   fluxo_producao_enabled?: boolean;
+  pet_enabled?: boolean;
   grafica_enabled?: boolean;
   food_enabled?: boolean;
   grafica_system_enabled?: boolean;
@@ -241,6 +242,7 @@ export interface User {
   // Módulo habilitado pelo Super Admin para o tenant deste usuário (não é permissão
   // individual — é feature flag da loja inteira, ver Tenant.fluxo_producao_enabled).
   fluxo_producao_enabled?: boolean;
+  pet_enabled?: boolean;
   // Idem, para as etapas "Aguardando arte"/"Arte finalizada" da Ordem de Serviço —
   // ver Tenant.grafica_enabled.
   grafica_enabled?: boolean;
