@@ -27,11 +27,12 @@ import { productHasStock } from "../../utils/productStock";
 import { usePdvPayments, defaultPdvMethod } from "../../lib/pdvPayments";
 import { fetchCurrentCashSession, openCashSession as apiOpenCashSession, closeCashSession as apiCloseCashSession, CashSessionInfo, ClosedCashSession } from "../../lib/cashSession";
 import PaymentSegmentsEditor, { PaymentSegment, newPaymentSegment } from "../../components/PaymentSegmentsEditor";
-import { buildInstallmentBookletText, printThermalText, buildCashCloseFullReceiptText } from "../../lib/thermalReceipt";
+import { buildInstallmentBookletText, printThermalText, buildCashCloseFullReceiptText, buildPdvDebtPaymentReceipt, type DebtPaymentReceipt } from "../../lib/thermalReceipt";
 import { htmlToPdfBase64 } from "../../lib/pdf";
 import { buildWarrantyDocumentHtml, type WarrantyPolicy } from "../../lib/warrantyDocument";
 import OpenCashSessionScreen from "../../components/pdv/OpenCashSessionScreen";
 import CloseCashSessionModal from "../../components/pdv/CloseCashSessionModal";
+import DebtPaymentReceiptModal from "../../components/pdv/DebtPaymentReceiptModal";
 import PaymentLinkModal from "../../components/pdv/PaymentLinkModal";
 import HeldSalesDrawer from "../../components/pdv/HeldSalesDrawer";
 import SaleHistoryDrawer from "../../components/pdv/SaleHistoryDrawer";
@@ -240,6 +241,8 @@ export default function PDV() {
   const [crediarioCustomer, setCrediarioCustomer] = useState<CustomerOption | null>(null);
   const [crediarioDebts, setCrediarioDebts] = useState<CustomerDebtLite[]>([]);
   const [crediarioLoading, setCrediarioLoading] = useState(false);
+  const [crediarioReceipt, setCrediarioReceipt] = useState<DebtPaymentReceipt | null>(null);
+  const crediarioPaymentInFlight = useRef(false);
   const [crediarioExpandedId, setCrediarioExpandedId] = useState<number | null>(null);
   const [crediarioPayAmount, setCrediarioPayAmount] = useState<Record<number, string>>({});
   const [crediarioPaySegments, setCrediarioPaySegments] = useState<Record<number, PaymentSegment[]>>({});
@@ -1053,6 +1056,7 @@ export default function PDV() {
   };
 
   const handlePayCrediarioDebt = async (debt: CustomerDebtLite) => {
+    if (!crediarioCustomer || crediarioPaymentInFlight.current) return;
     const remaining = Number(debt.amount) - Number(debt.amount_paid);
     const segments = crediarioPaySegments[debt.id] ?? [newPaymentSegment()];
     const payments = segments
@@ -1062,23 +1066,27 @@ export default function PDV() {
       setCrediarioPayError((prev) => ({ ...prev, [debt.id]: "Informe ao menos uma forma de pagamento" }));
       return;
     }
+    crediarioPaymentInFlight.current = true;
     setCrediarioPaying(debt.id);
     setCrediarioPayError((prev) => { const next = { ...prev }; delete next[debt.id]; return next; });
     try {
-      const res = await fetch(`/api/customers/${crediarioCustomer!.id}/debts/${debt.id}/pay-multi`, {
+      const res = await fetch(`/api/customers/${crediarioCustomer.id}/debts/${debt.id}/pay-multi`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ payments, expected_remaining: remaining }),
       });
-      if (res.ok && crediarioCustomer) {
-        await loadCrediarioCustomer(crediarioCustomer);
+      if (res.ok) {
+        const result = await res.json();
+        setCrediarioReceipt(buildPdvDebtPaymentReceipt(result, crediarioCustomer.name, PM_LABEL));
         setCrediarioPayAmount((prev) => { const next = { ...prev }; delete next[debt.id]; return next; });
         setCrediarioPaySegments((prev) => { const next = { ...prev }; delete next[debt.id]; return next; });
+        await loadCrediarioCustomer(crediarioCustomer);
       } else {
         const errData = await res.json().catch(() => ({}));
         setCrediarioPayError((prev) => ({ ...prev, [debt.id]: errData.error || "Erro ao registrar pagamento" }));
       }
     } finally {
+      crediarioPaymentInFlight.current = false;
       setCrediarioPaying(null);
     }
   };
@@ -1086,6 +1094,7 @@ export default function PDV() {
   // Paga uma parcela específica (não a dívida em bloco), agora suportando múltiplas
   // formas numa única chamada atômica (dinheiro + cartão, por exemplo).
   const handlePayInstallment = async (debt: CustomerDebtLite, installment: DebtInstallmentLite) => {
+    if (!crediarioCustomer || crediarioPaymentInFlight.current) return;
     const remaining = Number(installment.amount) - Number(installment.amount_paid);
     const segments = crediarioInstallmentPaySegments[installment.id] ?? [newPaymentSegment()];
     const payments = segments
@@ -1095,10 +1104,11 @@ export default function PDV() {
       setCrediarioInstallmentPayError((prev) => ({ ...prev, [installment.id]: "Informe ao menos uma forma de pagamento" }));
       return;
     }
+    crediarioPaymentInFlight.current = true;
     setCrediarioPayingInstallmentId(installment.id);
     setCrediarioInstallmentPayError((prev) => { const next = { ...prev }; delete next[installment.id]; return next; });
     try {
-      const res = await fetch(`/api/customers/${crediarioCustomer!.id}/debts/${debt.id}/pay-multi`, {
+      const res = await fetch(`/api/customers/${crediarioCustomer.id}/debts/${debt.id}/pay-multi`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ payments, installment_id: installment.id, expected_remaining: remaining }),
@@ -1108,10 +1118,15 @@ export default function PDV() {
         setCrediarioInstallmentPayError((prev) => ({ ...prev, [installment.id]: errData.error || "Erro ao pagar parcela." }));
         return;
       }
-      if (crediarioCustomer) await loadCrediarioCustomer(crediarioCustomer);
+      const result = await res.json();
+      setCrediarioReceipt(buildPdvDebtPaymentReceipt(
+        result, crediarioCustomer.name, PM_LABEL, installment.number, debt.installments?.length ?? installment.number,
+      ));
       setCrediarioInstallmentPayAmount((prev) => { const next = { ...prev }; delete next[installment.id]; return next; });
       setCrediarioInstallmentPaySegments((prev) => { const next = { ...prev }; delete next[installment.id]; return next; });
+      await loadCrediarioCustomer(crediarioCustomer);
     } finally {
+      crediarioPaymentInFlight.current = false;
       setCrediarioPayingInstallmentId(null);
     }
   };
@@ -4532,6 +4547,10 @@ export default function PDV() {
         )}
       </AnimatePresence>
 
+      {crediarioReceipt && (
+        <DebtPaymentReceiptModal receipt={crediarioReceipt} tenant={tenant} onClose={() => setCrediarioReceipt(null)} />
+      )}
+
       {/* ── CREDIÁRIO (consulta + pagamento parcial) ────────────────────────── */}
       <AnimatePresence>
         {showCrediarioModal && (
@@ -4654,7 +4673,7 @@ export default function PDV() {
                                               <p className="text-[10px] font-semibold text-red-600 mt-1">{crediarioInstallmentPayError[inst.id]}</p>
                                             )}
                                             <Button variant="success" size="lg" fullWidth className="mt-1.5" onClick={() => handlePayInstallment(d, inst)}
-                                              disabled={crediarioPayingInstallmentId === inst.id} loading={crediarioPayingInstallmentId === inst.id}>
+                                              disabled={crediarioPaying !== null || crediarioPayingInstallmentId !== null} loading={crediarioPayingInstallmentId === inst.id}>
                                               Confirmar pagamento
                                             </Button>
                                             {instSuggestedInterest > 0 && (
@@ -4689,7 +4708,7 @@ export default function PDV() {
                                     <p className="text-[10px] font-semibold text-red-600 mt-1">{crediarioPayError[d.id]}</p>
                                   )}
                                   <Button variant="success" size="lg" fullWidth className="mt-2" onClick={() => handlePayCrediarioDebt(d)}
-                                    disabled={crediarioPaying === d.id} loading={crediarioPaying === d.id}>
+                                    disabled={crediarioPaying !== null || crediarioPayingInstallmentId !== null} loading={crediarioPaying === d.id}>
                                     Confirmar pagamento
                                   </Button>
                                 </>

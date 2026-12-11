@@ -45,6 +45,7 @@ export interface DebtPaymentReceipt {
   amount: number;
   discount?: number;
   paymentMethod: string;
+  payments?: { method: string; amount: number }[];
   remainingBalance: number;
   paidAt?: Date;
 }
@@ -77,6 +78,41 @@ export function buildReceiptHeader(tenant: string | ReceiptTenantInfo | null | u
   return header;
 }
 
+interface ConfirmedDebtPayment {
+  debt: { description: string; amount: number | string; amount_paid: number | string };
+  payments: { amount: number | string; payment_method: string; paid_at: string }[];
+}
+
+export function buildPdvDebtPaymentReceipt(
+  result: ConfirmedDebtPayment,
+  customerName: string,
+  methodLabels: Record<string, string>,
+  installmentNumber = 0,
+  installmentsTotal = 0,
+): DebtPaymentReceipt {
+  const payments = result.payments.map((payment) => ({
+    method: methodLabels[payment.payment_method] ?? payment.payment_method,
+    amount: Number(payment.amount),
+  }));
+  return {
+    customerName,
+    debtDescription: result.debt.description,
+    installmentNumber,
+    installmentsTotal,
+    payments,
+    paymentMethod: payments[0]?.method ?? "Não informada",
+    amount: payments.reduce((total, payment) => total + payment.amount, 0),
+    remainingBalance: Math.max(0, Math.round((Number(result.debt.amount) - Number(result.debt.amount_paid)) * 100) / 100),
+    paidAt: result.payments[0] ? new Date(result.payments[0].paid_at) : undefined,
+  };
+}
+
+function thermalReceiptField(label: string, value: string): string {
+  if (value.length <= 15) return thermalRow(label, value);
+  const lines = value.match(/.{1,42}(?:\s|$)|.{1,42}/g) ?? [];
+  return [label + ":", ...lines.map((line) => line.trim())].join("\n");
+}
+
 export function buildDebtPaymentReceiptText(
   tenant: string | ReceiptTenantInfo,
   receipt: DebtPaymentReceipt,
@@ -87,12 +123,19 @@ export function buildDebtPaymentReceiptText(
   text += `${thermalRule}\n${thermalCenter("COMPROVANTE DE PAGAMENTO")}\n`;
   text += `${thermalCenter("RECEBIMENTO DE CREDIÁRIO")}\n${thermalThin}\n`;
   text += thermalRow("Data", dateTimeShort(paidAt)) + "\n";
-  text += thermalRow("Cliente", receipt.customerName) + "\n";
-  text += thermalRow("Referente a", receipt.debtDescription) + "\n";
+  text += thermalReceiptField("Cliente", receipt.customerName) + "\n";
+  text += thermalReceiptField("Referente a", receipt.debtDescription) + "\n";
   // Pagamentos avulsos (sem parcela específica) não mostram a linha de parcela.
   if (receipt.installmentNumber > 0) text += thermalRow("Parcela", `${receipt.installmentNumber}/${receipt.installmentsTotal}`) + "\n";
   text += `${thermalThin}\n`;
-  text += thermalRow("Forma de pagamento", receipt.paymentMethod) + "\n";
+  if (receipt.payments && receipt.payments.length > 1) {
+    text += "Formas de pagamento\n";
+    for (const payment of receipt.payments) {
+      text += thermalRow(payment.method, "R$ " + thermalMoney(payment.amount)) + "\n";
+    }
+  } else {
+    text += thermalReceiptField("Forma de pagamento", receipt.paymentMethod) + "\n";
+  }
   text += `${thermalRule}\n`;
   if (receipt.discount && receipt.discount > 0) {
     text += thermalRow("VALOR ORIGINAL", `R$ ${thermalMoney(receipt.amount + receipt.discount)}`) + "\n";
@@ -470,12 +513,13 @@ export function buildOrderReceiptText(tenant: OrderReceiptTenant | null | undefi
   return receipt;
 }
 
-export function buildThermalHtml(text: string, title: string): string {
+export function buildThermalHtml(text: string, title: string, logoHtml = ""): string {
+  const escapeHtml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { margin: 0; padding: 0; width: 80mm; }
@@ -496,7 +540,7 @@ export function buildThermalHtml(text: string, title: string): string {
     }
   </style>
 </head>
-<body>${text}</body>
+<body>${logoHtml}${escapeHtml(text)}</body>
 </html>`;
 }
 
@@ -526,7 +570,7 @@ export async function printThermalText(text: string, title: string): Promise<{ o
     return isSale ? printReceiptCopies(text) : printReceiptFitted(text);
   }
   // Sem o app desktop não há comando de QR Code: mostra o endereço da consulta no lugar do marcador [[QR:...]]
-  printViaIframe(buildThermalHtml((await receiptLogoHtml(text)) + text.replace(/\[\[QR:([^\]]+)\]\]/g, "Consulta: $1"), title));
+  printViaIframe(buildThermalHtml(text.replace(/\[\[QR:([^\]]+)\]\]/g, "Consulta: $1"), title, await receiptLogoHtml(text)));
   return { ok: true };
 }
 
