@@ -1,27 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, UserPlus, X, PawPrint } from "lucide-react";
-import { Modal, ModalFooter, Button, Input, Select, Textarea, useToast } from "../ui";
+import { CalendarDays, ChevronRight, PawPrint, Scissors, Search } from "lucide-react";
+import { Alert, Button, FilterLineSegmented, FormRow, Input, Modal, ModalFooter, PanelCard, Select, Switch, Textarea, useToast } from "../ui";
 import SlotPicker from "./SlotPicker";
-import { api, errMsg, fmtPhone, digits, money, SIZE_LABEL, SPECIES_EMOJI, SPECIES_LABEL } from "./api";
+import { api, errMsg, fmtPhone, digits, SIZE_LABEL, SPECIES_LABEL } from "./api";
+import { PetAvatar, Skeleton, fmtDayMid, fmtDuration, fmtMoney } from "./shared";
 import type { PetPatient, PetProfessional, PetService, Size, Species } from "./types";
 
-interface Props { date: string; services: PetService[]; professionals: PetProfessional[]; onClose: () => void; onDone: (date: string) => void }
+interface Props {
+  date: string; services: PetService[]; professionals: PetProfessional[]; onClose: () => void; onDone: (date: string) => void;
+  /** Horário e profissional pré-selecionados (clique num espaço vazio da agenda). */
+  initialTime?: string; initialProfessionalId?: number | null;
+  /** Pet já escolhido (botão "Agendar" em Pets e tutores). */
+  initialPatient?: PetPatient | null;
+}
 
-export default function NewAppointmentModal({ date: initialDate, services, professionals, onClose, onDone }: Props) {
+export default function NewAppointmentModal({ date: initialDate, services, professionals, onClose, onDone, initialTime = "", initialProfessionalId = null, initialPatient = null }: Props) {
   const toast = useToast();
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<PetPatient[]>([]);
   const [searching, setSearching] = useState(false);
-  const [patient, setPatient] = useState<PetPatient | null>(null);
+  const [patient, setPatient] = useState<PetPatient | null>(initialPatient);
   const [f, setF] = useState({ tutor_name: "", tutor_phone: "", pet_name: "", species: "dog" as Species, breed: "", size: "medium" as Size });
   const [serviceId, setServiceId] = useState("");
-  const [profId, setProfId] = useState("");
+  const [profId, setProfId] = useState(initialProfessionalId ? String(initialProfessionalId) : "");
   const [date, setDate] = useState(initialDate);
-  const [time, setTime] = useState("");
+  const [time, setTime] = useState(initialTime);
   const [notes, setNotes] = useState("");
   const [force, setForce] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (mode !== "existing" || patient) return;
@@ -29,7 +37,7 @@ export default function NewAppointmentModal({ date: initialDate, services, profe
     const t = setTimeout(() => {
       setSearching(true);
       api<PetPatient[]>(`/pets?search=${encodeURIComponent(search)}`)
-        .then((d) => alive && setResults(Array.isArray(d) ? d.slice(0, 8) : []))
+        .then((d) => alive && setResults(Array.isArray(d) ? d.slice(0, 12) : []))
         .catch(() => alive && setResults([]))
         .finally(() => alive && setSearching(false));
     }, 250);
@@ -43,9 +51,19 @@ export default function NewAppointmentModal({ date: initialDate, services, profe
   const size = patient?.size ?? f.size;
   const price = svc ? svc.price_by_size?.[size] ?? svc.price : 0;
 
-  const valid = (patient || (mode === "new" && f.tutor_name.trim() && digits(f.tutor_phone).length >= 10 && f.pet_name.trim())) && svc && date && time;
+  const petOk = !!patient || (mode === "new" && !!f.tutor_name.trim() && digits(f.tutor_phone).length >= 10 && !!f.pet_name.trim());
+  const valid = petOk && !!svc && !!date && !!time;
+  const err = {
+    pet: tried && !petOk ? (mode === "existing" ? "Escolha um pet da lista ou cadastre um novo." : "") : "",
+    name: tried && mode === "new" && !f.tutor_name.trim() ? "Informe o nome do tutor." : "",
+    phone: tried && mode === "new" && digits(f.tutor_phone).length < 10 ? "Informe o WhatsApp com DDD." : "",
+    petName: tried && mode === "new" && !f.pet_name.trim() ? "Informe o nome do pet." : "",
+    service: tried && !svc ? "Escolha o serviço." : "",
+    time: tried && !time ? "Escolha um horário livre." : "",
+  };
 
   const save = async () => {
+    if (!valid) { setTried(true); toast.error("Confira os campos destacados."); return; }
     setSaving(true);
     try {
       const base = patient
@@ -58,75 +76,75 @@ export default function NewAppointmentModal({ date: initialDate, services, profe
   };
 
   return (
-    <Modal isOpen onClose={onClose} size="lg" mobileStyle="bottom-sheet" title="Novo agendamento" subtitle="Escolha o pet, o serviço e um horário livre"
-      footer={<ModalFooter align="between">
-        <label className="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Encaixe (ignorar regras de horário)</label>
-        <div className="flex gap-2"><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={save} loading={saving} disabled={!valid}>Agendar</Button></div>
-      </ModalFooter>}>
-      <div className="space-y-5">
-        <section aria-label="Pet e tutor" className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800"><PawPrint size={16} className="text-blue-600" /> Pet e tutor</h3>
-            {!patient && (
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
-                {(["existing", "new"] as const).map((m) => (
-                  <button key={m} type="button" onClick={() => setMode(m)} className={`rounded-md px-3 py-1.5 ${mode === m ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>
-                    {m === "existing" ? "Já cadastrado" : "Novo pet"}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+    <Modal isOpen onClose={onClose} size="lg" mobileStyle="fullscreen" title="Novo agendamento" subtitle="Escolha o pet, o serviço e um horário livre"
+      footer={<ModalFooter><Button variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button><Button onClick={save} loading={saving} iconLeft={<CalendarDays size={14} />}>Agendar</Button></ModalFooter>}>
+      <div className="space-y-4">
+        <PanelCard title="Pet e tutor" icon={PawPrint}
+          action={!patient ? <FilterLineSegmented<"existing" | "new"> size="sm" value={mode} onChange={setMode} options={[{ value: "existing", label: "Já cadastrado" }, { value: "new", label: "Novo pet" }]} /> : undefined}>
           {patient ? (
-            <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3">
-              <span className="text-2xl">{SPECIES_EMOJI[patient.species]}</span>
+            <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
+              <PetAvatar patient={patient} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-bold text-slate-900">{patient.pet_name}</p>
-                <p className="truncate text-xs text-slate-600">{patient.tutor_name} · {fmtPhone(patient.tutor_phone)} · {SIZE_LABEL[patient.size]}</p>
+                <p className="truncate text-[13px] font-medium text-slate-900">{patient.pet_name}</p>
+                <p className="truncate text-xs text-slate-600">{patient.tutor_name} · {fmtPhone(patient.tutor_phone)} · porte {SIZE_LABEL[patient.size].toLowerCase()}</p>
               </div>
-              <button type="button" aria-label="Trocar pet" onClick={() => { setPatient(null); setServiceId(""); }} className="rounded-lg p-2 text-slate-500 hover:bg-white"><X size={16} /></button>
+              <Button size="xs" variant="outline" onClick={() => { setPatient(null); setServiceId(""); setProfId(""); }}>Trocar</Button>
             </div>
           ) : mode === "existing" ? (
             <div className="space-y-2">
-              <Input aria-label="Buscar pet ou tutor" iconLeft={<Search size={16} />} placeholder="Buscar por pet, tutor ou telefone…" value={search} onChange={(e) => setSearch(e.target.value)} />
-              <div className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-                {searching && <p className="p-3 text-sm text-slate-500">Buscando…</p>}
+              <Input aria-label="Buscar pet ou tutor" iconLeft={<Search size={15} />} placeholder="Buscar por pet, tutor ou telefone…" value={search} onChange={(e) => setSearch(e.target.value)} error={err.pet || undefined} />
+              <div className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+                {searching && results.length === 0 && <div className="space-y-2 p-3"><Skeleton className="h-8" /><Skeleton className="h-8" /></div>}
                 {!searching && results.length === 0 && (
-                  <div className="p-4 text-center text-sm text-slate-500">Nenhum pet encontrado. <button type="button" className="font-semibold text-blue-600" onClick={() => setMode("new")}>Cadastrar novo</button></div>
+                  <div className="p-4 text-center text-xs text-slate-500">Nenhum pet encontrado. <Button size="xs" variant="ghost" className="text-blue-600" onClick={() => setMode("new")}>Cadastrar novo pet</Button></div>
                 )}
                 {results.map((p) => (
-                  <button key={p.id} type="button" onClick={() => setPatient(p)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-blue-50">
-                    <span className="text-xl">{SPECIES_EMOJI[p.species]}</span>
-                    <span className="min-w-0"><span className="block truncate text-sm font-semibold text-slate-900">{p.pet_name}</span><span className="block truncate text-xs text-slate-500">{p.tutor_name} · {fmtPhone(p.tutor_phone)}</span></span>
+                  <button key={p.id} type="button" onClick={() => { setPatient(p); setServiceId(""); }} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none">
+                    <PetAvatar patient={p} size="sm" />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium text-slate-900">{p.pet_name}</span><span className="block truncate text-xs text-slate-500">{p.tutor_name} · {fmtPhone(p.tutor_phone)}</span></span>
+                    <ChevronRight size={15} className="shrink-0 text-slate-300" />
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Input label="Nome do tutor" value={f.tutor_name} onChange={(e) => setF({ ...f, tutor_name: e.target.value })} />
-              <Input label="WhatsApp do tutor" inputMode="tel" placeholder="(11) 99999-9999" value={f.tutor_phone} onChange={(e) => setF({ ...f, tutor_phone: e.target.value })} />
-              <Input label="Nome do pet" iconLeft={<UserPlus size={16} />} value={f.pet_name} onChange={(e) => setF({ ...f, pet_name: e.target.value })} />
+            <FormRow cols={2}>
+              <Input label="Nome do tutor" autoComplete="off" value={f.tutor_name} error={err.name || undefined} onChange={(e) => setF({ ...f, tutor_name: e.target.value })} />
+              <Input label="WhatsApp do tutor" inputMode="tel" placeholder="(11) 99999-9999" value={f.tutor_phone} error={err.phone || undefined} onChange={(e) => setF({ ...f, tutor_phone: e.target.value })} />
+              <Input label="Nome do pet" value={f.pet_name} error={err.petName || undefined} onChange={(e) => setF({ ...f, pet_name: e.target.value })} />
               <Input label="Raça" value={f.breed} onChange={(e) => setF({ ...f, breed: e.target.value })} />
-              <Select label="Espécie" value={f.species} onChange={(e) => setF({ ...f, species: e.target.value as Species })} options={(["dog", "cat", "other"] as Species[]).map((s) => ({ value: s, label: SPECIES_LABEL[s] }))} />
+              <Select label="Espécie" value={f.species} onChange={(e) => { setF({ ...f, species: e.target.value as Species }); setServiceId(""); }} options={(["dog", "cat", "other"] as Species[]).map((s) => ({ value: s, label: SPECIES_LABEL[s] }))} />
               <Select label="Porte" value={f.size} onChange={(e) => setF({ ...f, size: e.target.value as Size })} options={(["small", "medium", "large"] as Size[]).map((s) => ({ value: s, label: SIZE_LABEL[s] }))} />
-            </div>
+            </FormRow>
           )}
-        </section>
+        </PanelCard>
 
-        <section aria-label="Serviço" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Select label="Serviço" value={serviceId} placeholder="Selecione…" onChange={(e) => { setServiceId(e.target.value); setProfId(""); setTime(""); }}
-            options={activeServices.map((s) => ({ value: s.id, label: `${s.name} · ${s.duration_min} min` }))} />
-          <Select label="Profissional (opcional)" value={profId} onChange={(e) => { setProfId(e.target.value); setTime(""); }}
-            options={[{ value: "", label: "Sem preferência" }, ...profs.map((p) => ({ value: p.id, label: p.name }))]} />
-          {svc && <p className="text-sm text-slate-600 sm:col-span-2">Valor: <strong className="text-slate-900">{money(price)}</strong> · duração {svc.duration_min} min</p>}
-        </section>
+        <PanelCard title="Serviço" icon={Scissors}>
+          <FormRow cols={2}>
+            <Select label="Serviço" value={serviceId} placeholder="Selecione…" error={err.service || undefined}
+              onChange={(e) => { const v = e.target.value; setServiceId(v); const s = services.find((x) => String(x.id) === v); if (profId && s && !professionals.some((p) => String(p.id) === profId && (!p.service_ids || p.service_ids.includes(s.id)))) setProfId(""); }}
+              options={activeServices.map((s) => ({ value: s.id, label: `${s.name} · ${fmtDuration(s.duration_min)}` }))} />
+            <Select label="Profissional (opcional)" value={profId} onChange={(e) => setProfId(e.target.value)}
+              options={[{ value: "", label: "Sem preferência" }, ...profs.map((p) => ({ value: p.id, label: p.name }))]} />
+          </FormRow>
+          {svc && <p className="mt-3 text-xs text-slate-600">Valor <strong className="font-medium tabular-nums text-slate-900">{fmtMoney(price)}</strong> · duração {fmtDuration(svc.duration_min)}{svc.price_by_size ? ` · porte ${SIZE_LABEL[size].toLowerCase()}` : ""}</p>}
+          {activeServices.length === 0 && <Alert variant="warning" className="mt-3" title="Nenhum serviço ativo">Cadastre ou ative um serviço na aba Serviços para poder agendar.</Alert>}
+        </PanelCard>
 
-        <section aria-label="Data e horário">
-          <SlotPicker serviceId={svc?.id ?? null} professionalId={profId ? Number(profId) : null} date={date} onDate={(d) => { setDate(d); setTime(""); }} time={time} onPick={(s) => setTime(s.time)} />
-        </section>
+        <PanelCard title="Data e horário" icon={CalendarDays}>
+          <SlotPicker serviceId={svc?.id ?? null} professionalId={profId ? Number(profId) : null} date={date} onDate={(d) => { setDate(d); setTime(""); }} time={time}
+            onPick={(s) => setTime(s.time)} onLoaded={(sl) => setTime((t) => (t && !force && !sl.some((s) => s.time === t) ? "" : t))} />
+          {err.time && <p className="mt-2 text-[11px] font-medium text-red-500">{err.time}</p>}
+        </PanelCard>
 
         <Textarea label="Observações" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: pet tem medo do secador" />
+        <Switch checked={force} onCheckedChange={setForce} label="Encaixe" description="Ignora as regras de horário (expediente, antecedência e conflitos). Use só quando for necessário." />
+
+        {valid && svc && (
+          <Alert variant="success" title="Resumo">
+            {(patient?.pet_name ?? f.pet_name)} · {svc.name} · {fmtDayMid(date)} às {time} · {fmtMoney(price)}
+          </Alert>
+        )}
       </div>
     </Modal>
   );

@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { PawPrint } from "lucide-react";
+import { ToastProvider } from "../../components/ui";
+import "../../components/pet-booking/booking.css";
+import ActionBar from "../../components/pet-booking/ActionBar";
 import { petApi } from "../../components/pet-booking/api";
 import BookingHeader from "../../components/pet-booking/BookingHeader";
+import BookingSummary from "../../components/pet-booking/BookingSummary";
+import type { SummaryData } from "../../components/pet-booking/BookingSummary";
 import DateTimeStep from "../../components/pet-booking/DateTimeStep";
 import DetailsStep, { validateForm, type FormErrors } from "../../components/pet-booking/DetailsStep";
 import InstallBanner from "../../components/pet-booking/InstallBanner";
@@ -14,10 +19,11 @@ import ServiceStep from "../../components/pet-booking/ServiceStep";
 import { BookingSkeleton, StateScreen } from "../../components/pet-booking/StateScreen";
 import Stepper from "../../components/pet-booking/Stepper";
 import SuccessScreen from "../../components/pet-booking/SuccessScreen";
+import { StepHeading } from "../../components/pet-booking/ui";
 import { usePetPageMeta } from "../../components/pet-booking/usePetPageMeta";
 import { EMPTY_FORM } from "../../components/pet-booking/types";
 import type { BookingResult, PetFormData, PetServiceItem, PetStoreData } from "../../components/pet-booking/types";
-import { buildAccentTheme, loadSavedForm, phoneDigits, priceFor, saveForm, whatsappLink } from "../../components/pet-booking/utils";
+import { buildAccentTheme, clearSavedForm, hasSizePricing, loadSavedForm, minPrice, phoneDigits, priceFor, saveForm, themeVars, whatsappLink } from "../../components/pet-booking/utils";
 import { buildStorePath, resolveStoreSlug } from "../Store/store-routing";
 
 type StepKey = "service" | "professional" | "datetime" | "details" | "review";
@@ -27,6 +33,20 @@ const STEP_LABEL: Record<StepKey, string> = {
   datetime: "Data e horário",
   details: "Seus dados e do pet",
   review: "Revisão e confirmação",
+};
+const STEP_SHORT: Record<StepKey, string> = {
+  service: "Serviço",
+  professional: "Profissional",
+  datetime: "Data e hora",
+  details: "Seus dados",
+  review: "Revisão",
+};
+const STEP_HEADING: Record<StepKey, { title: string; help: string }> = {
+  service: { title: "Qual serviço você quer?", help: "Escolha o cuidado ideal para o seu pet. O valor final depende do porte, quando houver." },
+  professional: { title: "Com quem prefere agendar?", help: "Escolha um profissional ou deixe com a gente: assim aparecem mais horários." },
+  datetime: { title: "Quando fica melhor?", help: "Os dias destacados no calendário têm horários livres." },
+  details: { title: "Quem vamos receber?", help: "Só o essencial. Leva menos de um minuto." },
+  review: { title: "Confira e confirme", help: "Revise os dados. Dá para alterar qualquer item antes de confirmar." },
 };
 
 function initialForm(): PetFormData {
@@ -61,12 +81,13 @@ export default function PetBooking() {
   const [time, setTime] = useState("");
   const [form, setForm] = useState<PetFormData>(initialForm);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [attempted, setAttempted] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [result, setResult] = useState<{ booking: BookingResult; serviceName: string; petName: string } | null>(null);
-  const stepRef = useRef<HTMLDivElement>(null);
 
   const consultCode = useMemo(() => location.pathname.match(/\/agendar\/consulta\/([^/?#]+)/)?.[1] || "", [location.pathname]);
   const basePath = buildStorePath(routeSlug, "/agendar");
@@ -76,6 +97,14 @@ export default function PetBooking() {
     [store?.settings.accent_color, store?.tenant.primary_color]
   );
   usePetPageMeta(store ? slug : "", store?.tenant.name, theme.accent);
+
+  // As variáveis de cor também vão para o <html>: modais do kit (iOS "como instalar", cancelamento) abrem fora desta árvore.
+  useEffect(() => {
+    const vars = themeVars(theme);
+    const root = document.documentElement;
+    Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    return () => Object.keys(vars).forEach((k) => root.style.removeProperty(k));
+  }, [theme]);
 
   const load = useCallback(() => {
     if (!slug) {
@@ -93,41 +122,33 @@ export default function PetBooking() {
   }, [slug]);
   useEffect(load, [load]);
 
-  const hasPros = (store?.professionals.length || 0) > 0;
-  const stepKeys: StepKey[] = hasPros ? ["service", "professional", "datetime", "details", "review"] : ["service", "datetime", "details", "review"];
-
   const eligiblePros = useCallback(
     (s: PetServiceItem | null) =>
       !s || !store ? [] : store.professionals.filter((p) => !Array.isArray(p.service_ids) || p.service_ids.includes(s.id)),
     [store]
   );
   const pros = eligiblePros(service);
+  const hasProStep = service ? pros.length > 0 : (store?.professionals.length || 0) > 0;
+  const stepKeys: StepKey[] = hasProStep ? ["service", "professional", "datetime", "details", "review"] : ["service", "datetime", "details", "review"];
 
-  // Foco e rolagem ao trocar de etapa
+  // Foco e rolagem ao trocar de etapa (o título da etapa recebe o foco para o leitor de tela anunciar)
   useEffect(() => {
     window.scrollTo({ top: 0 });
-    stepRef.current?.focus({ preventScroll: true });
+    document.getElementById("pb-step-title")?.focus({ preventScroll: true });
   }, [step, result, consultCode]);
 
   const whatsapp = whatsappLink(store?.tenant.whatsapp);
-  const rootStyle = {
-    "--pb-accent": theme.accent,
-    "--pb-on": theme.onAccent,
-    "--pb-ink": theme.ink,
-    "--pb-soft": theme.soft,
-    "--pb-softer": theme.softer,
-    "--pb-ring": theme.ring,
-  } as React.CSSProperties;
+  const rootStyle = themeVars(theme) as React.CSSProperties;
 
   const shell = (children: React.ReactNode) => (
-    <div style={rootStyle} className="min-h-screen w-full overflow-x-clip bg-gradient-to-b from-[var(--pb-soft)] to-slate-50 font-sans sm:px-4 sm:py-8">
-      <main className="mx-auto w-full max-w-xl overflow-x-clip bg-white sm:rounded-[28px] sm:shadow-2xl sm:shadow-slate-900/10">
+    <ToastProvider>
+      <div style={rootStyle} className="pb-root min-h-dvh w-full overflow-x-clip font-sans">
         {children}
-        <footer className="flex items-center justify-center gap-1.5 pb-6 pt-2 text-[11px] text-slate-400">
-          <PawPrint className="h-3 w-3" aria-hidden="true" /> Agendamento online
+        <footer className="flex items-center justify-center gap-1.5 px-4 pb-6 pt-2 text-xs text-stone-600">
+          <PawPrint className="h-3.5 w-3.5" aria-hidden="true" /> Agendamento online
         </footer>
-      </main>
-    </div>
+      </div>
+    </ToastProvider>
   );
 
   if (loading) return shell(<BookingSkeleton />);
@@ -148,7 +169,7 @@ export default function PetBooking() {
 
   if (!settings.booking_enabled) {
     return shell(
-      <>
+      <main>
         <BookingHeader tenant={tenant} settings={{ ...settings, page_intro: null }} />
         <StateScreen
           kind="disabled"
@@ -156,11 +177,9 @@ export default function PetBooking() {
           text="Esta loja não está recebendo agendamentos online agora. Fale diretamente com a gente para marcar seu horário."
           whatsappHref={whatsapp}
         />
-      </>
+      </main>
     );
   }
-
-  const header = <BookingHeader tenant={tenant} settings={settings} />;
 
   const resetFlow = () => {
     setStep("service");
@@ -171,6 +190,7 @@ export default function PetBooking() {
     setNotice("");
     setSubmitError("");
     setErrors({});
+    setAttempted(false);
     setResult(null);
     setForm((f) => ({ ...f, notes: "" }));
     if (consultCode) navigate(basePath);
@@ -179,33 +199,34 @@ export default function PetBooking() {
   // Tela de consulta/cancelamento
   if (consultCode) {
     return shell(
-      <>
-        {header}
+      <main>
+        <BookingHeader tenant={tenant} settings={settings} variant="compact" />
         <ManageAppointment slug={slug} code={consultCode} tenant={tenant} cancelLimitHours={settings.cancel_limit_hours} onNew={resetFlow} />
-      </>
+      </main>
     );
   }
 
   if (result) {
     return shell(
-      <>
-        {header}
-        <div ref={stepRef} tabIndex={-1} className="outline-none">
-          <SuccessScreen
-            booking={result.booking}
-            tenant={tenant}
-            petName={result.petName}
-            serviceName={result.serviceName}
-            onManage={() => navigate(`${basePath}/consulta/${result.booking.code}`)}
-            onNew={resetFlow}
-          />
+      <main>
+        <BookingHeader tenant={tenant} settings={settings} variant="compact" />
+        <SuccessScreen
+          booking={result.booking}
+          tenant={tenant}
+          petName={result.petName}
+          serviceName={result.serviceName}
+          onManage={() => navigate(`${basePath}/consulta/${result.booking.code}`)}
+          onNew={resetFlow}
+        />
+        <div className="mx-auto w-full max-w-xl px-4 pb-6 sm:px-6">
+          <InstallBanner storeName={tenant.name} logoUrl={tenant.logo_url} />
         </div>
-      </>
+      </main>
     );
   }
 
   // ─── Navegação entre etapas ────────────────────────────────────────────────
-  const idx = stepKeys.indexOf(step);
+  const idx = Math.max(0, stepKeys.indexOf(step));
   const goBack = () => {
     if (step === "datetime") setStep(pros.length > 0 ? "professional" : "service");
     else if (step === "details") setStep("datetime");
@@ -221,7 +242,6 @@ export default function PetBooking() {
     }
     setService(s);
     setForm((f) => (!f.species && (s.species === "dog" || s.species === "cat") ? { ...f, species: s.species } : f));
-    setStep(eligiblePros(s).length > 0 ? "professional" : "datetime");
   };
 
   const pickProfessional = (id: number | null) => {
@@ -230,7 +250,6 @@ export default function PetBooking() {
       setTime("");
     }
     setProfessionalId(id);
-    setStep("datetime");
   };
 
   const patchForm = (patch: Partial<PetFormData>) => {
@@ -242,19 +261,45 @@ export default function PetBooking() {
     });
   };
 
+  // Validação no campo ao sair dele (a mensagem some assim que o campo muda)
+  const blurField = (k: keyof PetFormData) => {
+    const e = validateForm(form);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (e[k]) next[k] = e[k];
+      else delete next[k];
+      return next;
+    });
+  };
+
   const continueDetails = () => {
     const e = validateForm(form);
     setErrors(e);
+    setAttempted(true);
     if (Object.keys(e).length === 0) {
       setSubmitError("");
       setStep("review");
     } else {
-      setTimeout(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 50);
+      setTimeout(() => {
+        const el = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+        const target = el?.matches('[role="radiogroup"]') ? el.querySelector<HTMLElement>('[role="radio"]') : el;
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+      }, 50);
     }
   };
 
-  const professionalName = !hasPros || pros.length === 0 ? undefined : store.professionals.find((p) => p.id === professionalId)?.name || null;
+  const professionalName = !hasProStep ? undefined : store.professionals.find((p) => p.id === professionalId)?.name || null;
   const price = service ? priceFor(service, form.size) : 0;
+  const summary: SummaryData = {
+    service,
+    price: service && hasSizePricing(service) && !form.size ? minPrice(service) : price,
+    priceFrom: !!service && hasSizePricing(service) && !form.size,
+    professionalName,
+    date,
+    time,
+    form,
+  };
 
   const confirm = async () => {
     if (!service || !date || !time || !form.size || !form.species) return;
@@ -275,15 +320,19 @@ export default function PetBooking() {
         size: form.size,
         notes: form.notes.trim() || undefined,
       } as any);
-      saveForm({
-        tutor_name: form.tutor_name.trim(),
-        tutor_phone: form.tutor_phone,
-        tutor_email: form.tutor_email.trim(),
-        pet_name: form.pet_name.trim(),
-        species: form.species,
-        breed: form.breed.trim(),
-        size: form.size,
-      });
+      if (remember) {
+        saveForm({
+          tutor_name: form.tutor_name.trim(),
+          tutor_phone: form.tutor_phone,
+          tutor_email: form.tutor_email.trim(),
+          pet_name: form.pet_name.trim(),
+          species: form.species,
+          breed: form.breed.trim(),
+          size: form.size,
+        });
+      } else {
+        clearSavedForm();
+      }
       setResult({ booking, serviceName: booking.service?.name || service.name, petName: form.pet_name.trim() });
     } catch (e: any) {
       if (e.status === 409) {
@@ -299,74 +348,112 @@ export default function PetBooking() {
     }
   };
 
-  const showNextBar = step === "datetime" || step === "details";
-  const nextDisabled = step === "datetime" && (!date || !time);
+  const goNext = () => {
+    if (step === "service" && service) setStep(pros.length > 0 ? "professional" : "datetime");
+    else if (step === "professional") setStep("datetime");
+    else if (step === "datetime" && date && time) setStep("details");
+    else if (step === "review") confirm();
+  };
+
+  const action = {
+    service: { label: "Continuar", disabled: !service, hint: "Escolha um serviço para continuar" },
+    professional: { label: "Continuar", disabled: false, hint: "" },
+    datetime: { label: "Continuar", disabled: !date || !time, hint: !date ? "Escolha um dia no calendário" : "Agora escolha um horário" },
+    details: { label: "Revisar agendamento", shortLabel: "Revisar", disabled: false, hint: "" },
+    review: { label: "Confirmar agendamento", shortLabel: "Confirmar", disabled: false, hint: "" },
+  }[step] as { label: string; shortLabel?: string; disabled: boolean; hint: string };
+
+  const heading = STEP_HEADING[step];
+  const transition = reduced ? { duration: 0 } : { duration: 0.18, ease: "easeOut" as const };
 
   return shell(
     <>
-      {header}
-      <InstallBanner storeName={tenant.name} />
-      <Stepper labels={stepKeys.map((k) => STEP_LABEL[k])} current={idx} onBack={idx > 0 ? goBack : undefined} />
-      <div ref={stepRef} tabIndex={-1} className="px-5 pb-6 pt-4 outline-none">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={step}
-            initial={reduced ? false : { opacity: 0, x: 24 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={reduced ? undefined : { opacity: 0, x: -24 }}
-            transition={{ duration: 0.2 }}
-          >
-            {step === "service" && <ServiceStep services={services} selectedId={service?.id ?? null} onSelect={pickService} />}
-            {step === "professional" && service && <ProfessionalStep professionals={pros} selectedId={professionalId} onSelect={pickProfessional} />}
-            {step === "datetime" && service && (
-              <DateTimeStep
-                slug={slug}
-                service={service}
-                professionalId={professionalId}
-                maxAdvanceDays={settings.max_advance_days || 60}
-                date={date}
-                time={time}
-                refreshKey={refreshKey}
-                notice={notice}
-                onChange={(d, t) => {
-                  setDate(d);
-                  setTime(t);
-                  if (t) setNotice("");
-                }}
-              />
-            )}
-            {step === "details" && service && <DetailsStep form={form} onChange={patchForm} service={service} errors={errors} />}
-            {step === "review" && service && (
-              <ReviewStep
-                service={service}
-                professionalName={professionalName}
-                date={date}
-                time={time}
-                form={form}
-                price={price}
-                autoConfirm={settings.auto_confirm}
-                cancelLimitHours={settings.cancel_limit_hours}
-                submitting={submitting}
-                error={submitError}
-                onConfirm={confirm}
-                onEdit={(k) => setStep(k === "professional" && pros.length === 0 ? "service" : k)}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      {showNextBar && (
-        <div className="sticky bottom-0 z-10 border-t border-slate-100 bg-white/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <button
-            type="button"
-            disabled={nextDisabled}
-            onClick={() => (step === "datetime" ? setStep("details") : continueDetails())}
-            className="min-h-14 w-full rounded-2xl bg-[var(--pb-accent)] px-5 text-base font-extrabold text-[var(--pb-on)] shadow-lg transition active:scale-[0.98] disabled:opacity-40 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]"
-          >
-            {step === "datetime" && nextDisabled ? "Escolha dia e horário" : "Continuar"}
-          </button>
+      {step === "service" && <BookingHeader tenant={tenant} settings={settings} />}
+      <Stepper
+        labels={stepKeys.map((k) => STEP_LABEL[k])}
+        shortLabels={stepKeys.map((k) => STEP_SHORT[k])}
+        current={idx}
+        storeName={tenant.name}
+        logoUrl={tenant.logo_url}
+        onBack={idx > 0 ? goBack : undefined}
+        onJump={(i) => setStep(stepKeys[i])}
+      />
+      <main className="mx-auto w-full max-w-[1120px] px-4 pb-36 pt-5 sm:px-6 sm:pt-7 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-10 lg:pb-12">
+        <div className="min-w-0">
+          {step === "service" && <InstallBanner storeName={tenant.name} logoUrl={tenant.logo_url} />}
+          <StepHeading id="pb-step-title" title={heading.title} help={heading.help} />
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={step}
+              initial={reduced ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduced ? undefined : { opacity: 0, y: -6 }}
+              transition={transition}
+            >
+              {step === "service" && <ServiceStep services={services} selectedId={service?.id ?? null} onSelect={pickService} />}
+              {step === "professional" && service && <ProfessionalStep professionals={pros} selectedId={professionalId} onSelect={pickProfessional} />}
+              {step === "datetime" && service && (
+                <DateTimeStep
+                  slug={slug}
+                  service={service}
+                  professionalId={professionalId}
+                  maxAdvanceDays={settings.max_advance_days || 60}
+                  date={date}
+                  time={time}
+                  refreshKey={refreshKey}
+                  notice={notice}
+                  onChange={(d, t) => {
+                    setDate(d);
+                    setTime(t);
+                    if (t) setNotice("");
+                  }}
+                />
+              )}
+              {step === "details" && service && (
+                <DetailsStep
+                  form={form}
+                  onChange={patchForm}
+                  onBlurField={blurField}
+                  onSubmit={continueDetails}
+                  service={service}
+                  errors={errors}
+                  attempted={attempted}
+                  remember={remember}
+                  onRemember={setRemember}
+                />
+              )}
+              {step === "review" && service && (
+                <ReviewStep
+                  summary={summary}
+                  autoConfirm={settings.auto_confirm}
+                  cancelLimitHours={settings.cancel_limit_hours}
+                  error={submitError}
+                  onEdit={(k) => setStep(k === "professional" && pros.length === 0 ? "service" : k)}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+
+          <ActionBar
+            summary={summary}
+            label={action.label}
+            shortLabel={action.shortLabel}
+            disabled={action.disabled}
+            hint={action.hint}
+            submitting={submitting}
+            confirm={step === "review"}
+            formId={step === "details" ? "pb-details-form" : undefined}
+            onNext={goNext}
+            onBack={idx > 0 ? goBack : undefined}
+          />
         </div>
-      )}
+
+        <aside className="hidden lg:block" aria-label="Resumo do agendamento">
+          <div className="sticky top-24">
+            <BookingSummary data={summary} variant={step === "review" ? "review" : "aside"} onEdit={(k) => setStep(k === "professional" && pros.length === 0 ? "service" : k)} />
+          </div>
+        </aside>
+      </main>
     </>
   );
 }

@@ -31,32 +31,77 @@ const contrast = (a: [number, number, number], b: [number, number, number]) => {
 
 const toHex = (rgb: number[]) => "#" + rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
 
+type RGB = [number, number, number];
+const WHITE: RGB = [255, 255, 255];
+const BLACK: RGB = [0, 0, 0];
+const DARK_TEXT: RGB = [15, 23, 42];
+const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const scale = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+
+/**
+ * Variáveis de cor da página (aplicadas como --pb-* na raiz). Funciona com qualquer cor de destaque:
+ *  - solid/on: fundo e texto de botões, sempre com contraste >= 4.5:1;
+ *  - ink: o destaque como TEXTO/borda sobre fundo claro (>= 5.6:1 sobre branco, sobra margem para as tintas);
+ *  - accent: a cor pura da marca, só para elementos decorativos (capa, ícones grandes).
+ */
 export interface AccentTheme {
   accent: string;
+  solid: string;
+  solidHover: string;
   onAccent: string;
-  ink: string; // versão do destaque legível como texto sobre fundo claro
+  ink: string;
   soft: string;
   softer: string;
+  page: string;
   ring: string;
+  shadow: string;
 }
 
 export function buildAccentTheme(hex?: string | null): AccentTheme {
   const accent = normalizeHex(hex);
   const rgb = rgbOf(accent);
-  const onAccent = contrast(rgb, [255, 255, 255]) >= contrast(rgb, [17, 24, 39]) ? "#ffffff" : "#111827";
-  // escurece até ter contraste >= 4.5 com branco (texto de destaque)
-  let ink = rgb.slice() as [number, number, number];
-  for (let i = 0; i < 30 && contrast(ink, [255, 255, 255]) < 4.5; i++) {
-    ink = [ink[0] * 0.92, ink[1] * 0.92, ink[2] * 0.92];
+
+  // Botão: texto branco, ou escuro, o que passar de 4.5:1. Nos tons médios (nenhum dos dois passa) escurece o fundo.
+  let solid: RGB = rgb;
+  let on: RGB = WHITE;
+  if (contrast(solid, WHITE) < 4.5) {
+    if (contrast(solid, DARK_TEXT) >= 4.5) on = DARK_TEXT;
+    else for (let i = 0; i < 40 && contrast(solid, WHITE) < 4.5; i++) solid = scale(solid, 0.96);
   }
+  // Hover: com texto branco escurece o fundo; com texto escuro clareia (assim o contraste nunca cai no hover).
+  const solidHover = on === WHITE ? mix(solid, BLACK, 0.12) : mix(solid, WHITE, 0.16);
+
+  // Destaque como texto: escurece até ter margem de contraste com o branco.
+  let ink: RGB = rgb;
+  for (let i = 0; i < 60 && contrast(ink, WHITE) < 5.6; i++) ink = scale(ink, 0.94);
+
   const [r, g, b] = rgb;
   return {
     accent,
-    onAccent,
+    solid: toHex(solid),
+    solidHover: toHex(solidHover),
+    onAccent: toHex(on),
     ink: toHex(ink),
-    soft: `rgba(${r},${g},${b},0.10)`,
-    softer: `rgba(${r},${g},${b},0.18)`,
+    soft: toHex(mix(WHITE, rgb, 0.1)),
+    softer: toHex(mix(WHITE, rgb, 0.2)),
+    page: toHex(mix([255, 250, 244], rgb, 0.05)),
     ring: `rgba(${r},${g},${b},0.35)`,
+    shadow: `rgba(${Math.round(solid[0])},${Math.round(solid[1])},${Math.round(solid[2])},0.45)`,
+  };
+}
+
+export function themeVars(theme: AccentTheme): Record<string, string> {
+  return {
+    "--pb-accent": theme.accent,
+    "--pb-solid": theme.solid,
+    "--pb-solid-hover": theme.solidHover,
+    "--pb-on": theme.onAccent,
+    "--pb-ink": theme.ink,
+    "--pb-soft": theme.soft,
+    "--pb-softer": theme.softer,
+    "--pb-page": theme.page,
+    "--pb-ring": theme.ring,
+    "--pb-shadow": theme.shadow,
   };
 }
 
@@ -146,6 +191,27 @@ export function fmtDateShort(date: string) {
   return parseYmd(date).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" }).replace(".", "");
 }
 
+/** "sáb., 13 de dez." para espaços curtos (barra inferior, resumo). */
+export function fmtDateCompact(date: string) {
+  const s = parseYmd(date).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Soma minutos a um horário "HH:mm" (sem passar da meia-noite). */
+export function addMinutes(time: string, min: number) {
+  const [h, m] = time.split(":").map(Number);
+  const total = Math.min(24 * 60 - 1, (h || 0) * 60 + (m || 0) + min);
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+/** Horário de funcionamento de hoje, no fuso da loja: "09:00 às 12:00 e 13:00 às 18:00" ou null (fechado/sem dado). */
+export function todayHoursLabel(weekly?: Record<string, { start: string; end: string }[]>): string | null {
+  if (!weekly) return null;
+  const blocks = weekly[String(todaySP().getDay())] || [];
+  if (!blocks.length) return "Fechado hoje";
+  return `Hoje ${blocks.map((b) => `${b.start.replace(":00", "h")}–${b.end.replace(":00", "h")}`).join(" · ")}`;
+}
+
 export function fmtInstant(iso: string) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
@@ -166,7 +232,7 @@ export const PERIOD_LABEL = { morning: "Manhã", afternoon: "Tarde", evening: "N
 // ─── Calendário (.ics) ───────────────────────────────────────────────────────
 const icsDate = (d: Date) =>
   `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
-const icsEscape = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const icsEscape = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
 export function downloadIcs(opts: {
   storeName: string;
@@ -222,6 +288,22 @@ export function downloadIcs(opts: {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+/** Link "Adicionar ao Google Agenda" (alternativa ao .ics, que no Android costuma só baixar o arquivo). */
+export function googleCalendarUrl(opts: { storeName: string; address?: string; booking: Pick<BookingResult, "code" | "start_at" | "end_at">; serviceName: string; petName?: string }) {
+  const start = new Date(opts.booking.start_at);
+  if (isNaN(start.getTime())) return "";
+  let end = new Date(opts.booking.end_at);
+  if (isNaN(end.getTime())) end = new Date(start.getTime() + 60 * 60 * 1000);
+  const p = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `${opts.serviceName}${opts.petName ? ` - ${opts.petName}` : ""} (${opts.storeName})`,
+    dates: `${icsDate(start)}/${icsDate(end)}`,
+    details: `Agendamento em ${opts.storeName}. Código: ${opts.booking.code}`,
+  });
+  if (opts.address) p.set("location", opts.address);
+  return `https://calendar.google.com/calendar/render?${p.toString()}`;
+}
+
 // ─── Persistência local ──────────────────────────────────────────────────────
 const LS_KEY = "pet-booking:tutor";
 
@@ -238,6 +320,14 @@ export function saveForm(data: Record<string, string>) {
     localStorage.setItem(LS_KEY, JSON.stringify(data));
   } catch {
     /* modo privado / cheio */
+  }
+}
+
+export function clearSavedForm() {
+  try {
+    localStorage.removeItem(LS_KEY);
+  } catch {
+    /* ignore */
   }
 }
 

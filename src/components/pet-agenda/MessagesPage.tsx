@@ -1,90 +1,99 @@
-import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, MessageCircle, RotateCcw, Save, WifiOff } from "lucide-react";
-import { Button, EmptyState, Input, Switch, Textarea, useToast } from "../ui";
-import { api, errMsg } from "./api";
-import { PageHead } from "./shared";
-import type { MsgType, ScheduleSettings } from "./types";
+// Mensagens de WhatsApp: status da conexão, aviso mestre e um cartão por evento (confirmação, lembrete, pronto, etc.).
+import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { BellRing, CalendarClock, CheckCircle2, Heart, MessageCircle, Sparkles, Wifi, WifiOff, XCircle, type LucideIcon } from "lucide-react";
+import { Alert, Badge, Button, ContentCard, Divider, SectionTitle } from "../ui";
+import { addDays, fmtDateBR, todayStr } from "./api";
+import { ConfigLoadError, ConfigSaveBar, ConfigSkeleton, SettingRow, TouchSwitch, useSettingsForm, useTenantInfo } from "./ConfigShared";
+import MessagesTemplateCard, { VAR_INFO } from "./MessagesTemplateCard";
+import type { MsgType } from "./types";
 
-const EVENTS: { type: MsgType; title: string; when: string; def: string; on: boolean }[] = [
-  { type: "confirmation", title: "Confirmação", when: "Ao confirmar o agendamento", on: true, def: "Oi {tutor}! 🐾 Agendamento confirmado: {pet} - {servico} em {data} às {hora}. Para consultar ou cancelar: {link}\n{loja}" },
-  { type: "reminder", title: "Lembrete", when: "Antes do horário", on: true, def: "Oi {tutor}! 🐶 Lembrete: {pet} tem {servico} amanhã, {data} às {hora}. Te esperamos! {loja}" },
-  { type: "ready", title: "Pet pronto", when: "Quando o status vira Pronto", on: true, def: "Oi {tutor}! 🐾 O(a) {pet} já está prontinho(a) e cheirosinho(a)! Pode vir buscar. {loja}" },
-  { type: "cancelled", title: "Cancelamento", when: "Ao cancelar", on: true, def: "Oi {tutor}, o agendamento de {pet} ({servico}) em {data} às {hora} foi cancelado. Quando quiser, agende de novo: {link}" },
-  { type: "rescheduled", title: "Remarcação", when: "Ao remarcar", on: true, def: "Oi {tutor}! O horário de {pet} foi remarcado para {data} às {hora}. Qualquer dúvida é só chamar! {loja}" },
-  { type: "thanks", title: "Agradecimento", when: "Após retirar o pet", on: false, def: "Obrigado pela visita, {tutor}! 🐱 {pet} foi um charme. Até a próxima! {loja}" },
+const KEYS = ["messages", "msg_enabled", "reminder_hours_before", "notify_whatsapp"] as const;
+
+const EVENTS: { type: MsgType; title: string; when: string; icon: LucideIcon; def: string; defOn: boolean }[] = [
+  { type: "confirmation", title: "Confirmação", when: "Quando o agendamento é confirmado", icon: CheckCircle2, defOn: true,
+    def: "Oi {tutor}! 🐶 Agendamento confirmado na {loja}: {pet} - {servico} em {data} às {hora}{profissional}. Para consultar ou cancelar: {link}. Até lá! 🐾" },
+  { type: "reminder", title: "Lembrete", when: "Antes do horário marcado", icon: BellRing, defOn: true,
+    def: "Oi {tutor}! 🐾 Lembrete: {pet} tem {servico} em {data} às {hora}, na {loja}. Se precisar remarcar ou cancelar: {link}" },
+  { type: "ready", title: "Pet pronto para buscar", when: "Quando o atendimento fica Pronto", icon: Sparkles, defOn: true,
+    def: "Oi {tutor}! 🐾 O(a) {pet} já está prontinho(a) e cheirosinho(a)! Pode vir buscar. {loja}" },
+  { type: "cancelled", title: "Cancelamento", when: "Quando o agendamento é cancelado", icon: XCircle, defOn: true,
+    def: "Oi {tutor}. O agendamento de {pet} ({servico}) em {data} às {hora} na {loja} foi cancelado. Quando quiser, agende um novo horário: {link}" },
+  { type: "rescheduled", title: "Remarcação", when: "Quando o horário é alterado", icon: CalendarClock, defOn: true,
+    def: "Oi {tutor}! Seu agendamento foi remarcado: {pet} - {servico} agora em {data} às {hora}{profissional}. {loja} 🐱" },
+  { type: "thanks", title: "Agradecimento", when: "Depois que o pet é retirado", icon: Heart, defOn: false,
+    def: "Obrigado pela visita, {tutor}! 🐶 Foi um prazer cuidar do(a) {pet}. Esperamos vocês de novo em breve! {loja}" },
 ];
-const VARS = ["tutor", "pet", "servico", "data", "hora", "profissional", "loja", "endereco", "link"];
-const SAMPLE: Record<string, string> = { tutor: "Maria", pet: "Thor", servico: "Banho e tosa", data: "12/12", hora: "14:30", profissional: "Ana", loja: "Pet Shop Amigo", endereco: "Rua das Flores, 123", link: "https://…/consulta/AbC123" };
-const preview = (tpl: string) => tpl.replace(/\{(\w+)\}/g, (m, k) => SAMPLE[k] ?? m);
+const FALLBACK_VARS = Object.keys(VAR_INFO);
 
 export default function MessagesPage() {
-  const toast = useToast();
-  const [s, setS] = useState<ScheduleSettings | null>(null);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [wa, setWa] = useState<boolean | null>(null);
-  const [focus, setFocus] = useState<MsgType>("confirmation");
-  const refs = useRef<Partial<Record<MsgType, HTMLTextAreaElement | null>>>({});
+  const navigate = useNavigate();
+  const f = useSettingsForm(KEYS);
+  const tenant = useTenantInfo();
+  const s = f.s;
 
-  useEffect(() => {
-    api<ScheduleSettings>("/settings").then(setS).catch((e) => setError(errMsg(e)));
-    fetch("/api/whatsapp/connection-status", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } })
-      .then((r) => r.json()).then((d) => setWa(Boolean(d?.connected))).catch(() => setWa(false));
-  }, []);
+  const sample = useMemo<Record<string, string>>(() => ({
+    tutor: "Maria", pet: "Thor", servico: "Banho e tosa", data: fmtDateBR(addDays(todayStr(), 1)), hora: "14:30", profissional: " com Ana",
+    loja: tenant.name || "Sua loja", endereco: "Rua das Flores, 123 - Centro", link: `${window.location.origin}/agendar/consulta/AbC123xYz9`,
+  }), [tenant.name]);
 
-  if (error) return <EmptyState title="Erro ao carregar mensagens" description={error} />;
-  if (!s) return <div className="h-64 animate-pulse rounded-2xl bg-slate-100" aria-busy="true" />;
+  if (f.error) return <ConfigLoadError title="Não foi possível carregar as mensagens" message={f.error} onRetry={f.retry} />;
+  if (!s) return <ConfigSkeleton cards={4} />;
 
-  const tpl = (e: (typeof EVENTS)[number]) => s.messages?.[e.type] ?? e.def;
-  const enabled = (e: (typeof EVENTS)[number]) => s.msg_enabled?.[e.type] ?? e.on;
-  const setTpl = (t: MsgType, v: string) => setS({ ...s, messages: { ...s.messages, [t]: v } });
-  const insert = (v: string) => {
-    const el = refs.current[focus]; const cur = EVENTS.find((e) => e.type === focus)!;
-    const text = s.messages?.[focus] ?? cur.def; const a = el?.selectionStart ?? text.length; const b = el?.selectionEnd ?? a;
-    setTpl(focus, `${text.slice(0, a)}{${v}}${text.slice(b)}`);
-    requestAnimationFrame(() => { el?.focus(); const pos = a + v.length + 2; el?.setSelectionRange(pos, pos); });
-  };
-  const save = async () => {
-    setSaving(true);
-    try {
-      const messages = Object.fromEntries(EVENTS.map((e) => [e.type, tpl(e)]));
-      const msg_enabled = Object.fromEntries(EVENTS.map((e) => [e.type, enabled(e)]));
-      await api("/settings", { method: "PUT", body: { ...s, messages, msg_enabled } });
-      toast.success("Mensagens salvas.");
-    } catch (e) { toast.error(errMsg(e)); } finally { setSaving(false); }
-  };
+  const connected = s.whatsapp_connected === true;
+  const variables = s.message_variables?.length ? s.message_variables : FALLBACK_VARS;
+  const text = (e: (typeof EVENTS)[number]) => s.messages?.[e.type] ?? s.default_messages?.[e.type] ?? e.def;
+  const defText = (e: (typeof EVENTS)[number]) => s.default_messages?.[e.type] ?? e.def;
+  const enabled = (e: (typeof EVENTS)[number]) => s.msg_enabled?.[e.type] ?? e.defOn;
+  const blocked = EVENTS.some((e) => text(e).trim() === "") ? "Preencha todas as mensagens (ou restaure o modelo padrão) para poder salvar." : undefined;
 
   return (
-    <div className="space-y-5">
-      <PageHead title="Mensagens" subtitle="Avisos automáticos para os tutores pelo WhatsApp" action={<Button iconLeft={<Save size={16} />} onClick={save} loading={saving}>Salvar mensagens</Button>} />
+    <div className="space-y-4">
+      <SectionTitle icon={MessageCircle} title="Mensagens de WhatsApp" description="Os avisos que o tutor recebe a cada etapa do atendimento. Edite o texto, veja a prévia e ligue só o que quiser enviar." />
 
-      <div className={`flex items-start gap-3 rounded-2xl border p-4 ${wa ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`} role="status">
-        {wa ? <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-600" size={20} /> : <WifiOff className="mt-0.5 shrink-0 text-amber-600" size={20} />}
-        <div className="text-sm"><p className="font-bold text-slate-900">{wa === null ? "Verificando WhatsApp…" : wa ? "WhatsApp conectado" : "WhatsApp não conectado"}</p>
-          <p className="text-slate-600">{wa ? "As mensagens são enviadas automaticamente." : "Sem conexão, os botões abrem o WhatsApp com a mensagem pronta para você enviar com um clique. Conecte o número no menu WhatsApp."}</p></div>
-      </div>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Lembrete (horas antes)" type="number" min={0} value={s.reminder_hours_before ?? 24} onChange={(e) => setS({ ...s, reminder_hours_before: Number(e.target.value) })} hint="0 desliga o lembrete automático" />
-          <div><span className="mb-1.5 block text-[13px] font-medium text-slate-700">Variáveis (toque para inserir)</span>
-            <div className="flex flex-wrap gap-1.5">{VARS.map((v) => <button key={v} type="button" onClick={() => insert(v)} className="rounded-full bg-blue-50 px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 hover:bg-blue-100">{`{${v}}`}</button>)}</div></div>
-        </div>
-      </section>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {EVENTS.map((e) => (
-          <article key={e.type} className={`rounded-2xl border bg-white p-4 shadow-sm ${focus === e.type ? "border-blue-300 ring-1 ring-blue-100" : "border-slate-200"}`}>
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <div><h3 className="font-bold text-slate-900">{e.title}</h3><p className="text-xs text-slate-500">{e.when}</p></div>
-              <Switch checked={enabled(e)} onCheckedChange={(v) => setS({ ...s, msg_enabled: { ...s.msg_enabled, [e.type]: v } })} aria-label={`Ativar ${e.title}`} />
+      <ContentCard padding="none" aria-label="Conexão com o WhatsApp">
+        <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${connected ? "border-emerald-100 bg-emerald-50 text-emerald-600" : "border-amber-100 bg-amber-50 text-amber-600"}`}>
+              {connected ? <Wifi size={17} /> : <WifiOff size={17} />}
             </div>
-            <Textarea aria-label={`Modelo de ${e.title}`} rows={4} value={tpl(e)} ref={(el: HTMLTextAreaElement | null) => { refs.current[e.type] = el; }} onFocus={() => setFocus(e.type)} onChange={(ev) => setTpl(e.type, ev.target.value)} disabled={!enabled(e)} />
-            <div className="mt-2 flex justify-end"><button type="button" onClick={() => setTpl(e.type, e.def)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-blue-600"><RotateCcw size={12} /> Restaurar padrão</button></div>
-            <div className="mt-2 flex items-start gap-2 rounded-xl bg-[#dcf8c6]/60 p-3"><MessageCircle size={14} className="mt-0.5 shrink-0 text-emerald-600" /><p className="whitespace-pre-wrap break-words text-sm text-slate-800">{preview(tpl(e))}</p></div>
-          </article>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[13px] font-medium text-slate-900">{connected ? "WhatsApp conectado" : "WhatsApp ainda não conectado"}</p>
+                <Badge color={connected ? "success" : "warning"} dot>{connected ? "Envio automático" : "Envio com um toque"}</Badge>
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                {connected ? "As mensagens saem sozinhas, pelo número da loja, no momento certo."
+                  : "Sem conexão o sistema não envia sozinho. Em cada agendamento aparece o botão para avisar pelo WhatsApp: ele abre a conversa já com a mensagem pronta e você só toca em enviar."}
+              </p>
+            </div>
+          </div>
+          {!connected && <Button variant="outline" className="shrink-0 max-sm:h-11 max-sm:w-full" onClick={() => navigate("/admin/whatsapp")}>Conectar WhatsApp</Button>}
+        </div>
+        <Divider />
+        <div className="p-3">
+          <SettingRow inline title="Enviar avisos automaticamente"
+            hint={connected ? "Desligue para pausar todos os avisos automáticos de uma vez. O botão manual na agenda continua funcionando."
+              : "Vale quando o WhatsApp estiver conectado. Enquanto isso, o envio é pelo botão manual na agenda."}>
+            <TouchSwitch checked={s.notify_whatsapp} aria-label="Enviar avisos automaticamente" onCheckedChange={(v) => f.patch({ notify_whatsapp: v })} />
+          </SettingRow>
+        </div>
+      </ContentCard>
+
+      {!s.notify_whatsapp && <Alert variant="warning" title="Avisos automáticos desligados">Nenhuma mensagem sai sozinha enquanto esta chave estiver desligada, mesmo com os avisos abaixo marcados como ligados.</Alert>}
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        {EVENTS.map((e) => (
+          <MessagesTemplateCard key={e.type} type={e.type} title={e.title} when={e.when} icon={e.icon}
+            value={text(e)} defaultValue={defText(e)} enabled={enabled(e)} variables={variables} sample={sample}
+            reminderHours={e.type === "reminder" ? s.reminder_hours_before ?? 24 : undefined}
+            onReminderHours={e.type === "reminder" ? (h) => f.patch({ reminder_hours_before: h }) : undefined}
+            onChange={(v) => f.patch({ messages: { ...s.messages, [e.type]: v } })}
+            onToggle={(on) => f.patch({ msg_enabled: { ...s.msg_enabled, [e.type]: on } })} />
         ))}
       </div>
+
+      <ConfigSaveBar dirty={f.dirty} saving={f.saving} blockedReason={blocked} onDiscard={f.discard} onSave={() => void f.save("Mensagens salvas.")} />
     </div>
   );
 }

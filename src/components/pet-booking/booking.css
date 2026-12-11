@@ -1,0 +1,29 @@
+/* Página pública de agendamento pet. As cores vêm das variáveis --pb-* definidas na raiz (.pb-root), ver utils.ts/themeVars. */
+.pb-root {
+  background-color: var(--pb-page);
+  background-image: radial-gradient(1100px 420px at 50% -80px, var(--pb-soft), transparent 70%);
+  color: #1c1917;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+.pb-root ::selection { background: var(--pb-softer); }
+.pb-safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+
+/* Quem prefere menos movimento não vê transições nem animações (inclui o confete). */
+@media (prefers-reduced-motion: reduce) {
+  .pb-root *, .pb-root *::before, .pb-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes pb-pulse-ring {
+  0% { box-shadow: 0 0 0 0 var(--pb-ring); }
+  100% { box-shadow: 0 0 0 22px transparent; }
+}
+.pb-pulse-ring { animation: pb-pulse-ring 1.4s ease-out 2; }
+
+/* A barra fixa de baixo e o cabeçalho fixo não escondem o campo que recebe o foco pelo teclado. */
+html:has(.pb-root) { scroll-padding-top: 6.5rem; scroll-padding-bottom: 7rem; }

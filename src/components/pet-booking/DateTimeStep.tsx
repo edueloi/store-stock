@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CalendarSearch, ChevronLeft, ChevronRight, Moon, Sun, Sunrise } from "lucide-react";
+import { CalendarDays, CalendarSearch, Moon, RefreshCw, Sun, Sunrise } from "lucide-react";
+import { Alert, EmptyState } from "../ui";
 import { petApi } from "./api";
+import BookingCalendar from "./BookingCalendar";
 import type { PetServiceItem, SlotItem } from "./types";
+import { Card, PbButton } from "./ui";
 import { PERIOD_LABEL, fmtDateLong, fmtDateShort, monthKey, parseYmd, periodOf, todaySP, ymd } from "./utils";
 
-const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
-const WEEKDAYS_FULL = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const PERIOD_ICON = { morning: Sunrise, afternoon: Sun, evening: Moon } as const;
 
 interface Props {
@@ -30,6 +31,7 @@ export default function DateTimeStep({ slug, service, professionalId, maxAdvance
   const [availError, setAvailError] = useState("");
   const [slots, setSlots] = useState<SlotItem[] | null>(null);
   const [slotsError, setSlotsError] = useState("");
+  const [retry, setRetry] = useState(0);
   const userNav = useRef(false);
   const autoCount = useRef(0);
   const timesRef = useRef<HTMLDivElement>(null);
@@ -61,7 +63,7 @@ export default function DateTimeStep({ slug, service, professionalId, maxAdvance
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, service.id, professionalId, month, refreshKey]);
+  }, [slug, service.id, professionalId, month, refreshKey, retry]);
 
   // Horários do dia
   useEffect(() => {
@@ -84,21 +86,13 @@ export default function DateTimeStep({ slug, service, professionalId, maxAdvance
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, service.id, professionalId, date, refreshKey]);
+  }, [slug, service.id, professionalId, date, refreshKey, retry]);
 
   const availSet = useMemo(() => new Set(avail || []), [avail]);
   const nextAvailable = useMemo(() => {
     const from = date || ymd(today);
     return (avail || []).filter((d) => d > from).sort()[0] || null;
   }, [avail, date, today]);
-
-  const cells = useMemo(() => {
-    const first = new Date(month.getFullYear(), month.getMonth(), 1);
-    const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-    const out: (string | null)[] = Array(first.getDay()).fill(null);
-    for (let d = 1; d <= count; d++) out.push(ymd(new Date(month.getFullYear(), month.getMonth(), d)));
-    return out;
-  }, [month]);
 
   const goMonth = (delta: number) => {
     userNav.current = true;
@@ -107,161 +101,149 @@ export default function DateTimeStep({ slug, service, professionalId, maxAdvance
 
   const pickDate = (d: string) => {
     onChange(d, "");
-    setTimeout(() => timesRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 150);
+    // No celular a lista de horários fica abaixo do calendário: leva o olhar até ela.
+    setTimeout(() => {
+      if (window.matchMedia?.("(min-width: 768px)").matches) return;
+      timesRef.current?.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    }, 120);
   };
 
-  const monthLabel = month.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
   const grouped = useMemo(() => {
     const g: Record<"morning" | "afternoon" | "evening", SlotItem[]> = { morning: [], afternoon: [], evening: [] };
     (slots || []).forEach((s) => g[periodOf(s.time)].push(s));
     return g;
   }, [slots]);
 
+  const status = !date
+    ? ""
+    : slots === null
+      ? "Carregando horários…"
+      : slotsError
+        ? ""
+        : slots.length === 0
+          ? `Sem horários em ${fmtDateLong(date)}.`
+          : `${slots.length} ${slots.length === 1 ? "horário disponível" : "horários disponíveis"} em ${fmtDateLong(date)}.`;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {notice && (
-        <div role="alert" className="flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm font-medium text-amber-900">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {notice}
-        </div>
+        <Alert variant="warning" className="rounded-2xl p-3.5 text-sm">
+          {notice}
+        </Alert>
       )}
 
-      <section aria-label="Calendário" className="rounded-3xl border border-slate-100 bg-white p-3 shadow-sm sm:p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => goMonth(-1)}
-            disabled={!canPrev}
-            aria-label="Mês anterior"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 disabled:opacity-30 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <h3 className="text-base font-extrabold capitalize text-slate-900" aria-live="polite">
-            {monthLabel}
-          </h3>
-          <button
-            type="button"
-            onClick={() => goMonth(1)}
-            disabled={!canNext}
-            aria-label="Próximo mês"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 disabled:opacity-30 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
+      {/* md: duas colunas; lg (com o resumo ao lado a coluna fica estreita): empilha; xl: duas colunas de novo */}
+      <div className="grid gap-4 md:grid-cols-2 md:items-start md:gap-5 lg:grid-cols-1 xl:grid-cols-2">
+        <div className="min-w-0 space-y-3">
+          <BookingCalendar month={month} today={today} availSet={availSet} loading={avail === null} selected={date} canPrev={canPrev} canNext={canNext} onMonth={goMonth} onPick={pickDate} />
+          {availError && (
+            <Alert
+              variant="error"
+              className="rounded-2xl p-3.5 text-sm"
+              action={
+                <PbButton variant="secondary" size="sm" iconLeft={<RefreshCw />} onClick={() => setRetry((n) => n + 1)}>
+                  Tentar de novo
+                </PbButton>
+              }
+            >
+              {availError}
+            </Alert>
+          )}
+          {avail !== null && avail.length === 0 && !availError && (
+            <EmptyState
+              icon={CalendarSearch}
+              title="Sem horários neste mês"
+              description="Os dias com vaga aparecem destacados no calendário."
+              className="rounded-2xl border-stone-200 bg-white py-5"
+              action={
+                canNext ? (
+                  <PbButton variant="secondary" size="sm" onClick={() => goMonth(1)}>
+                    Ver o próximo mês
+                  </PbButton>
+                ) : undefined
+              }
+            />
+          )}
         </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase text-slate-400" aria-hidden="true">
-          {WEEKDAYS.map((w, i) => (
-            <span key={i} className="py-1">{w}</span>
-          ))}
-        </div>
-        <div className={`mt-1 grid grid-cols-7 gap-1 ${avail === null ? "animate-pulse" : ""}`}>
-          {cells.map((d, i) => {
-            if (!d) return <span key={`e${i}`} />;
-            const isAvail = availSet.has(d);
-            const selected = d === date;
-            const isToday = d === ymd(today);
-            const dayNum = Number(d.slice(8));
-            return (
-              <button
-                key={d}
-                type="button"
-                disabled={!isAvail}
-                onClick={() => pickDate(d)}
-                aria-pressed={selected}
-                aria-label={`${dayNum} de ${monthLabel}, ${WEEKDAYS_FULL[parseYmd(d).getDay()]}${isAvail ? ", com horários" : ", indisponível"}`}
-                className={`relative flex aspect-square min-h-10 items-center justify-center rounded-xl text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)] ${
-                  selected
-                    ? "bg-[var(--pb-accent)] text-[var(--pb-on)] shadow-md"
-                    : isAvail
-                    ? "bg-[var(--pb-soft)] text-[var(--pb-ink)] hover:bg-[var(--pb-softer)]"
-                    : "text-slate-300"
-                } ${isToday && !selected ? "ring-2 ring-inset ring-slate-200" : ""}`}
-              >
-                {dayNum}
-              </button>
-            );
-          })}
-        </div>
-        {availError && (
-          <p role="alert" className="mt-3 text-center text-sm text-red-600">{availError}</p>
-        )}
-        {avail !== null && avail.length === 0 && !availError && (
-          <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-center text-sm text-slate-600">
-            Sem horários neste mês.
-            {canNext && (
-              <button type="button" onClick={() => goMonth(1)} className="ml-1 font-bold text-[var(--pb-ink)] underline">
-                Ver próximo mês
-              </button>
-            )}
-          </div>
-        )}
-      </section>
 
-      <section ref={timesRef} aria-label="Horários" aria-live="polite" className="scroll-mt-4">
-        {!date ? (
-          <p className="rounded-2xl bg-slate-50 p-4 text-center text-sm text-slate-600">Escolha um dia destacado para ver os horários.</p>
-        ) : (
-          <>
-            <h3 className="mb-3 text-sm font-bold text-slate-700">{fmtDateLong(date)}</h3>
-            {slots === null ? (
-              <div className="grid animate-pulse grid-cols-3 gap-2 sm:grid-cols-4">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="h-12 rounded-xl bg-slate-100" />
-                ))}
-              </div>
-            ) : slotsError ? (
-              <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-700">{slotsError}</p>
-            ) : slots.length === 0 ? (
-              <div className="rounded-2xl bg-slate-50 p-5 text-center">
-                <CalendarSearch className="mx-auto h-8 w-8 text-slate-400" aria-hidden="true" />
-                <p className="mt-2 text-sm font-bold text-slate-800">Sem horários neste dia</p>
-                {nextAvailable ? (
-                  <button
-                    type="button"
-                    onClick={() => pickDate(nextAvailable)}
-                    className="mt-3 min-h-11 rounded-xl bg-[var(--pb-accent)] px-4 text-sm font-bold text-[var(--pb-on)] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]"
-                  >
-                    Próximo dia disponível: {fmtDateShort(nextAvailable)}
-                  </button>
-                ) : (
-                  <p className="mt-1 text-xs text-slate-500">Tente outro dia do calendário.</p>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {(Object.keys(grouped) as (keyof typeof grouped)[]).map((p) => {
-                  if (grouped[p].length === 0) return null;
-                  const Icon = PERIOD_ICON[p];
-                  return (
-                    <div key={p}>
-                      <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-                        <Icon className="h-4 w-4" aria-hidden="true" /> {PERIOD_LABEL[p]}
-                      </p>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {grouped[p].map((s) => (
-                          <button
-                            key={s.time}
-                            type="button"
-                            aria-pressed={time === s.time}
-                            onClick={() => onChange(date, s.time, s)}
-                            className={`min-h-12 rounded-xl border-2 text-sm font-bold transition active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)] ${
-                              time === s.time
-                                ? "border-[var(--pb-accent)] bg-[var(--pb-accent)] text-[var(--pb-on)] shadow-md"
-                                : "border-slate-200 bg-white text-slate-800 hover:border-[var(--pb-accent)]"
-                            }`}
-                          >
-                            {s.time}
-                          </button>
-                        ))}
+        <section ref={timesRef} aria-labelledby="pb-times-title" className="min-w-0 scroll-mt-[88px] lg:max-w-md xl:max-w-none">
+          <p role="status" className="sr-only">
+            {status}
+          </p>
+          {!date ? (
+            <Card className="flex flex-col items-center px-5 py-9 text-center md:py-14">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--pb-soft)] text-[color:var(--pb-ink)]">
+                <CalendarDays className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h3 id="pb-times-title" className="mt-3 font-display text-base font-semibold text-stone-900">
+                Escolha um dia
+              </h3>
+              <p className="mt-1 max-w-[16rem] text-sm leading-relaxed text-stone-600">Toque em um dia destacado no calendário para ver os horários livres.</p>
+            </Card>
+          ) : (
+            <Card className="p-4 sm:p-5">
+              <h3 id="pb-times-title" className="font-display text-base font-semibold text-stone-900">
+                {fmtDateLong(date)}
+              </h3>
+              <p className="mb-3 text-sm text-stone-600">Escolha o horário de chegada</p>
+              {slots === null ? (
+                <div className="grid animate-pulse grid-cols-3 gap-2 motion-reduce:animate-none sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-3" aria-hidden="true">
+                  {Array.from({ length: 9 }).map((_, i) => (
+                    <div key={i} className="h-12 rounded-xl bg-stone-100" />
+                  ))}
+                </div>
+              ) : slotsError ? (
+                <Alert
+                  variant="error"
+                  className="rounded-2xl p-3.5 text-sm"
+                  action={
+                    <PbButton variant="secondary" size="sm" iconLeft={<RefreshCw />} onClick={() => setRetry((n) => n + 1)}>
+                      Tentar de novo
+                    </PbButton>
+                  }
+                >
+                  {slotsError}
+                </Alert>
+              ) : slots.length === 0 ? (
+                <EmptyState
+                  icon={CalendarSearch}
+                  title="Sem horários neste dia"
+                  description={nextAvailable ? undefined : "Tente outro dia do calendário."}
+                  className="rounded-2xl border-stone-200 bg-stone-50/70 py-6"
+                  action={
+                    nextAvailable ? (
+                      <PbButton variant="primary" size="md" wrap onClick={() => pickDate(nextAvailable)}>
+                        Próximo dia livre: {fmtDateShort(nextAvailable)}
+                      </PbButton>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <div className="space-y-4">
+                  {(Object.keys(grouped) as (keyof typeof grouped)[]).map((p) => {
+                    if (grouped[p].length === 0) return null;
+                    const Icon = PERIOD_ICON[p];
+                    return (
+                      <div key={p} role="group" aria-label={PERIOD_LABEL[p]}>
+                        <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-stone-700">
+                          <Icon className="h-4 w-4 text-[color:var(--pb-ink)]" aria-hidden="true" /> {PERIOD_LABEL[p]}
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-3">
+                          {grouped[p].map((s) => (
+                            <PbButton key={s.time} variant="chip" size="lg" selected={time === s.time} aria-pressed={time === s.time} onClick={() => onChange(date, s.time, s)} className="w-full px-0">
+                              {s.time}
+                            </PbButton>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        )}
-      </section>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

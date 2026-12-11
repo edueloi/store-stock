@@ -1,103 +1,117 @@
-import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
-import { Button, ConfirmModal, EmptyState, Input, Modal, ModalFooter, Switch, useToast } from "../ui";
-import { api, errMsg } from "./api";
-import { CardsSkeleton, Chip, ColorField, PageHead } from "./shared";
-import type { PetProfessional, PetService } from "./types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { CalendarDays, CheckCircle2, Clock, Plus, Scissors, UserCheck, Users } from "lucide-react";
+import { Alert, Button, ConfirmModal, EmptyState, PanelCard, SectionTitle, StatCard, StatGrid, useToast } from "../ui";
+import { api, errMsg, todayStr } from "./api";
+import { CadastrosLoadError, CadastrosSkeleton } from "./CadastrosUi";
+import ProfessionalCard from "./ProfessionalCard";
+import ProfessionalFormModal from "./ProfessionalFormModal";
+import type { PetAppointment, PetProfessional, PetService } from "./types";
 
-function ProfModal({ prof, services, onClose, onSaved }: { prof: PetProfessional | null; services: PetService[]; onClose: () => void; onSaved: () => void }) {
-  const toast = useToast();
-  const [f, setF] = useState({ name: prof?.name ?? "", specialty: prof?.specialty ?? "", color: prof?.color ?? "#8b5cf6", is_active: prof?.is_active ?? true });
-  const [all, setAll] = useState(!prof?.service_ids);
-  const [ids, setIds] = useState<number[]>(prof?.service_ids ?? []);
-  const [saving, setSaving] = useState(false);
-  const toggle = (id: number) => setIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      await api(prof ? `/professionals/${prof.id}` : "/professionals", { method: prof ? "PUT" : "POST", body: { ...f, name: f.name.trim(), specialty: f.specialty.trim() || null, service_ids: all ? null : ids } });
-      toast.success("Profissional salvo."); onSaved();
-    } catch (e) { toast.error(errMsg(e)); } finally { setSaving(false); }
-  };
-
-  return (
-    <Modal isOpen onClose={onClose} size="md" mobileStyle="bottom-sheet" title={prof ? "Editar profissional" : "Novo profissional"}
-      footer={<ModalFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={save} loading={saving} disabled={!f.name.trim() || (!all && ids.length === 0)}>Salvar</Button></ModalFooter>}>
-      <div className="space-y-4">
-        <Input label="Nome" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <Input label="Especialidade" placeholder="Tosadora, banhista…" value={f.specialty} onChange={(e) => setF({ ...f, specialty: e.target.value })} />
-        <ColorField label="Cor na agenda" value={f.color} onChange={(c) => setF({ ...f, color: c })} />
-        <div>
-          <Switch checked={all} onCheckedChange={setAll} label="Realiza todos os serviços" />
-          {!all && (
-            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Serviços que realiza">
-              {services.length === 0 && <p className="text-sm text-slate-500">Cadastre serviços primeiro.</p>}
-              {services.map((s) => (
-                <button key={s.id} type="button" aria-pressed={ids.includes(s.id)} onClick={() => toggle(s.id)}
-                  className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${ids.includes(s.id) ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-300"}`}>{s.name}</button>
-              ))}
-            </div>
-          )}
-        </div>
-        <Switch checked={f.is_active} onCheckedChange={(v) => setF({ ...f, is_active: v })} label="Ativo" description="Inativos não recebem agendamentos" />
-      </div>
-    </Modal>
-  );
-}
+const byOrder = (a: { sort_order: number; id: number }, b: { sort_order: number; id: number }) => a.sort_order - b.sort_order || a.id - b.id;
 
 export default function ProfessionalsPage() {
   const toast = useToast();
+  const navigate = useNavigate();
   const [list, setList] = useState<PetProfessional[]>([]);
   const [services, setServices] = useState<PetService[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [load_, setLoad] = useState<{ loading: boolean; error: string }>({ loading: true, error: "" });
+  const [todayCount, setTodayCount] = useState<Map<number, number> | null>(null);
   const [edit, setEdit] = useState<PetProfessional | null | "new">(null);
   const [del, setDel] = useState<PetProfessional | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true); setError("");
+    setLoad({ loading: true, error: "" });
     try {
       const [p, s] = await Promise.all([api<PetProfessional[]>("/professionals"), api<PetService[]>("/services")]);
-      setList(Array.isArray(p) ? p : []); setServices(Array.isArray(s) ? s : []);
-    } catch (e) { setError(errMsg(e)); } finally { setLoading(false); }
+      setList((Array.isArray(p) ? p : []).sort(byOrder)); setServices((Array.isArray(s) ? s : []).sort(byOrder));
+      setLoad({ loading: false, error: "" });
+    } catch (e) { setLoad({ loading: false, error: errMsg(e) }); }
+    // Carga de hoje: opcional, não bloqueia a tela.
+    try {
+      const t = todayStr();
+      const a = await api<PetAppointment[]>(`/appointments?from=${t}&to=${t}`);
+      const m = new Map<number, number>();
+      for (const x of Array.isArray(a) ? a : []) if (x.professional_id && x.status !== "cancelled" && x.status !== "no_show") m.set(x.professional_id, (m.get(x.professional_id) ?? 0) + 1);
+      setTodayCount(m);
+    } catch { setTodayCount(null); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const remove = async () => {
-    if (!del) return; setDeleting(true);
-    try { await api(`/professionals/${del.id}`, { method: "DELETE" }); toast.success("Profissional removido."); setDel(null); void load(); } catch (e) { toast.error(errMsg(e)); } finally { setDeleting(false); }
+  const activeServices = useMemo(() => services.filter((s) => s.is_active), [services]);
+  const activePros = useMemo(() => list.filter((p) => p.is_active), [list]);
+  const uncovered = useMemo(
+    () => (activePros.length ? activeServices.filter((s) => !activePros.some((p) => !p.service_ids || p.service_ids.includes(s.id))) : []),
+    [activePros, activeServices],
+  );
+  const totalToday = todayCount ? [...todayCount.entries()].filter(([id]) => activePros.some((p) => p.id === id)).reduce((t, [, n]) => t + n, 0) : null;
+  const freeToday = todayCount ? activePros.filter((p) => !todayCount.get(p.id)).length : null;
+
+  const toggle = async (p: PetProfessional, active: boolean) => {
+    setBusyId(p.id);
+    setList((l) => l.map((x) => (x.id === p.id ? { ...x, is_active: active } : x)));
+    try { await api(`/professionals/${p.id}`, { method: "PUT", body: { is_active: active } }); toast.success(active ? `${p.name} voltou para a agenda.` : `${p.name} foi desativado.`); }
+    catch (e) { setList((l) => l.map((x) => (x.id === p.id ? { ...x, is_active: !active } : x))); toast.error(errMsg(e)); }
+    finally { setBusyId(null); }
   };
 
+  const remove = async () => {
+    if (!del) return;
+    setDeleting(true);
+    try {
+      const r = await api<{ deactivated?: boolean; message?: string }>(`/professionals/${del.id}`, { method: "DELETE" });
+      if (r?.deactivated) toast.info(r.message || "O profissional tem atendimentos no histórico e foi desativado em vez de excluído.", 6000);
+      else toast.success(`${del.name} foi excluído.`);
+      setDel(null); void load();
+    } catch (e) { toast.error(errMsg(e)); setDel(null); } finally { setDeleting(false); }
+  };
+
+  const { loading, error } = load_;
+
   return (
-    <div>
-      <PageHead title="Profissionais" subtitle="Cada profissional tem sua própria coluna na agenda" action={<Button iconLeft={<Plus size={16} />} onClick={() => setEdit("new")}>Novo profissional</Button>} />
-      {loading ? <CardsSkeleton n={3} /> : error ? <EmptyState title="Erro ao carregar profissionais" description={error} action={<Button onClick={load}>Tentar novamente</Button>} />
-        : list.length === 0 ? <EmptyState icon={Users} title="Nenhum profissional cadastrado" description="Sem profissionais, a agenda usa a capacidade geral da loja. Cadastre para agendar por pessoa." action={<Button onClick={() => setEdit("new")}>Cadastrar profissional</Button>} />
-        : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {[...list].sort((a, b) => a.sort_order - b.sort_order).map((p) => {
-              const names = p.service_ids ? services.filter((s) => p.service_ids!.includes(s.id)).map((s) => s.name) : null;
-              return (
-                <article key={p.id} className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md ${p.is_active ? "" : "opacity-60"}`}>
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-extrabold text-white" style={{ background: p.color || "#8b5cf6" }}>{p.name.charAt(0).toUpperCase()}</span>
-                    <div className="min-w-0 flex-1"><h3 className="truncate font-bold text-slate-900">{p.name}</h3><p className="truncate text-sm text-slate-500">{p.specialty || "Profissional"}</p></div>
-                    <button aria-label={`Editar ${p.name}`} onClick={() => setEdit(p)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Pencil size={16} /></button>
-                    <button aria-label={`Excluir ${p.name}`} onClick={() => setDel(p)} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><Trash2 size={16} /></button>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {names === null ? <Chip className="bg-blue-50 text-blue-700">Todos os serviços</Chip> : names.length ? names.map((n) => <Chip key={n}>{n}</Chip>) : <Chip>Nenhum serviço</Chip>}
-                    {!p.is_active && <Chip className="bg-slate-200">Inativo</Chip>}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+    <>
+      <div className="min-w-0 space-y-4">
+        <SectionTitle title="Profissionais" icon={Users} description="Quem atende na sua loja: cada pessoa tem a própria coluna na agenda e só recebe os serviços que realiza"
+          action={<Button size="sm" className="h-10 w-full sm:h-8 sm:w-auto" iconLeft={<Plus size={14} />} onClick={() => setEdit("new")}>Novo profissional</Button>} />
+
+        {error ? <CadastrosLoadError message={error} onRetry={load} /> : loading && list.length === 0 ? <CadastrosSkeleton n={3} /> : list.length === 0 ? (
+          <EmptyState className="mx-auto w-full max-w-3xl" icon={Users} title="Nenhum profissional cadastrado"
+            description="Sem profissionais, a loja usa uma agenda única: quantos pets podem ser atendidos ao mesmo tempo é definido pela capacidade, em Horários e folgas. Cadastre sua equipe para agendar por pessoa, com uma coluna para cada uma na agenda."
+            action={<div className="flex flex-wrap items-center justify-center gap-2"><Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setEdit("new")}>Cadastrar o primeiro profissional</Button><Button size="sm" variant="outline" iconLeft={<Clock size={14} />} onClick={() => navigate("/admin/agenda-pet/horarios")}>Ajustar a capacidade</Button></div>} />
+        ) : (
+          <>
+            <StatGrid cols={4}>
+              <StatCard title="Equipe ativa" value={`${activePros.length} de ${list.length}`} icon={UserCheck} color="success" />
+              <StatCard title="Atendimentos hoje" value={totalToday ?? "—"} icon={CalendarDays} color="info" />
+              <StatCard title="Serviços cobertos" value={`${activeServices.length - uncovered.length} de ${activeServices.length}`} icon={Scissors} color={uncovered.length ? "warning" : "default"} />
+              <StatCard title="Livres hoje" value={freeToday ?? "—"} icon={CheckCircle2} color="purple" description="Sem atendimento" />
+            </StatGrid>
+
+            {uncovered.length > 0 && (
+              <Alert variant="warning" title="Serviços sem profissional">
+                Nenhum profissional ativo realiza {uncovered.length === 1 ? "este serviço" : "estes serviços"}, então não há horários para agendar: <strong>{uncovered.map((s) => s.name).join(", ")}</strong>.
+              </Alert>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {list.map((p) => (
+                <ProfessionalCard key={p.id} prof={p} services={services} today={todayCount ? todayCount.get(p.id) ?? 0 : undefined} busy={busyId === p.id}
+                  onEdit={setEdit} onDelete={setDel} onToggle={toggle} />
+              ))}
+            </div>
+            <PanelCard className="border-dashed bg-slate-50/60" contentClassName="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[11px] leading-relaxed text-slate-500">Dias, horários de atendimento e folgas são configurados na aba de horários. Para dar baixa de uma pessoa sem perder o histórico, basta desativá-la.</p>
+              <Button size="xs" variant="outline" className="h-9 shrink-0 whitespace-nowrap sm:h-7" iconLeft={<Clock size={14} />} onClick={() => navigate("/admin/agenda-pet/horarios")}>Horários e folgas</Button>
+            </PanelCard>
+          </>
         )}
-      {edit && <ProfModal prof={edit === "new" ? null : edit} services={services} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load(); }} />}
-      <ConfirmModal isOpen={!!del} onClose={() => setDel(null)} onConfirm={remove} loading={deleting} title="Excluir profissional?" message={`"${del?.name}" será removido (ou desativado se tiver histórico).`} confirmLabel="Excluir" />
-    </div>
+      </div>
+
+      {edit && <ProfessionalFormModal prof={edit === "new" ? null : edit} services={services} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load(); }} />}
+      <ConfirmModal isOpen={!!del} onClose={() => setDel(null)} onConfirm={remove} loading={deleting} title={`Excluir ${del?.name ?? "o profissional"}?`} confirmLabel="Excluir profissional"
+        message={<><p>{del?.name} deixa de aparecer na agenda e na página de agendamento.</p><p className="mt-2 text-slate-500">Se já tiver atendimentos no histórico, não é apagado: fica apenas desativado, e o histórico continua correto.</p></>} />
+    </>
   );
 }

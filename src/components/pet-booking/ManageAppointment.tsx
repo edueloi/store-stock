@@ -1,10 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, Check, Loader2, PawPrint, Scissors, UserRound } from "lucide-react";
+import { CalendarPlus, Check, PawPrint } from "lucide-react";
+import { Alert, Badge, ConfirmModal, DetailField, Textarea, useToast } from "../ui";
 import { petApi } from "./api";
 import BookingActions from "./BookingActions";
 import { BookingSkeleton, StateScreen } from "./StateScreen";
 import type { BookingResult, PetTenantInfo } from "./types";
+import { Card, PbButton } from "./ui";
 import { STATUS_LABEL, fmtBRL, fmtInstant, whatsappLink } from "./utils";
+import { cn } from "../../lib/utils";
+
+const TIMELINE = [
+  { k: "confirmed", label: "Agendado" },
+  { k: "checked_in", label: "Chegou" },
+  { k: "in_progress", label: "Em atendimento" },
+  { k: "ready", label: "Pronto para buscar" },
+  { k: "done", label: "Finalizado" },
+];
+
+const STATUS_COLOR: Record<string, "warning" | "success" | "info" | "primary" | "default" | "danger" | "orange"> = {
+  pending: "warning",
+  confirmed: "success",
+  checked_in: "info",
+  in_progress: "primary",
+  ready: "success",
+  done: "default",
+  cancelled: "danger",
+  no_show: "orange",
+};
+
+const FIELD = "border-b-0 py-0 [&_dt]:text-xs [&_dt]:text-stone-600 [&_dd]:mt-0.5 [&_dd]:text-[15px] [&_dd]:font-semibold [&_dd]:leading-snug [&_dd]:text-stone-900";
 
 export default function ManageAppointment({
   slug,
@@ -19,6 +43,7 @@ export default function ManageAppointment({
   cancelLimitHours?: number;
   onNew: () => void;
 }) {
+  const toast = useToast();
   const [data, setData] = useState<BookingResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ msg: string; status: number } | null>(null);
@@ -49,9 +74,9 @@ export default function ManageAppointment({
         onRetry={error?.status === 404 ? undefined : load}
         whatsappHref={whatsappLink(tenant.whatsapp)}
       >
-        <button type="button" onClick={onNew} className="min-h-12 rounded-2xl text-sm font-bold text-[var(--pb-ink)] underline">
+        <PbButton variant="ghost" size="md" onClick={onNew}>
           Fazer novo agendamento
-        </button>
+        </PbButton>
       </StateScreen>
     );
   }
@@ -62,13 +87,6 @@ export default function ManageAppointment({
   const hoursLeft = (new Date(data.start_at).getTime() - Date.now()) / 3600000;
   const withinLimit = !cancelLimitHours || hoursLeft >= cancelLimitHours;
   const canCancel = statusOk && withinLimit;
-  const TIMELINE = [
-    { k: "confirmed", label: "Agendado" },
-    { k: "checked_in", label: "Chegou" },
-    { k: "in_progress", label: "Em atendimento" },
-    { k: "ready", label: "Pronto para buscar" },
-    { k: "done", label: "Finalizado" },
-  ];
   const tlIndex = status === "pending" ? 0 : TIMELINE.findIndex((t) => t.k === status);
   const showTimeline = tlIndex >= 0 && !cancelled && status !== "no_show";
   const petName = data.patient?.pet_name || data.pet_name;
@@ -82,6 +100,7 @@ export default function ManageAppointment({
       await petApi.cancel(slug, code, reason.trim());
       setConfirming(false);
       setData({ ...data, status: "cancelled" });
+      toast.success("Agendamento cancelado.");
     } catch (e: any) {
       setCancelError(e.message);
     } finally {
@@ -90,59 +109,76 @@ export default function ManageAppointment({
   };
 
   return (
-    <div className="px-5 pb-8 pt-6">
-      <h2 className="text-xl font-extrabold text-slate-900">Seu agendamento</h2>
-      <span
-        className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-bold ${
-          cancelled || status === "no_show" ? "bg-red-50 text-red-700" : status === "pending" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"
-        }`}
-        role="status"
-      >
-        {STATUS_LABEL[status] || status}
-      </span>
+    <div className="mx-auto w-full max-w-xl px-4 pb-10 pt-6 sm:px-6 sm:pt-10">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id="pb-step-title" tabIndex={-1} className="font-display text-2xl font-semibold leading-tight text-stone-900 outline-none">Seu agendamento</h2>
+        <Badge color={STATUS_COLOR[status] || "default"} dot pill size="md" className="px-3 py-1.5 text-[13px]">
+          <span role="status">{STATUS_LABEL[status] || status}</span>
+        </Badge>
+      </div>
 
       {status === "ready" && (
-        <div role="status" className="mt-4 rounded-2xl bg-[var(--pb-accent)] p-4 text-center text-base font-extrabold text-[var(--pb-on)] shadow-lg">
-          Seu pet está pronto para ser buscado 🐾
+        <div role="status" className="mt-4 flex items-center gap-3 rounded-2xl bg-[var(--pb-solid)] p-4 text-[color:var(--pb-on)] shadow-[0_12px_24px_-12px_var(--pb-shadow)]">
+          <PawPrint className="h-7 w-7 shrink-0" aria-hidden="true" />
+          <p className="font-display text-base font-semibold leading-snug">{petName ? `${petName} está` : "Seu pet está"} pronto para ser buscado!</p>
         </div>
+      )}
+
+      {cancelled && (
+        <Alert variant="error" className="mt-4 rounded-2xl p-3.5 text-sm" action={<PbButton size="md" onClick={onNew}>Agendar novamente</PbButton>}>
+          Este agendamento foi cancelado. Se mudar de ideia, é só escolher um novo horário.
+        </Alert>
       )}
 
       {showTimeline && (
-        <ol className="mt-4 flex items-start justify-between gap-1" aria-label="Andamento do atendimento">
-          {TIMELINE.map((t, i) => {
-            const done = i <= tlIndex && !(status === "pending" && i === 0);
-            return (
-              <li key={t.k} className="flex min-w-0 flex-1 flex-col items-center text-center" aria-current={i === tlIndex ? "step" : undefined}>
-                <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${done ? "bg-[var(--pb-accent)] text-[var(--pb-on)]" : "bg-slate-100 text-slate-400"} ${i === tlIndex ? "ring-4 ring-[var(--pb-ring)]" : ""}`}>
-                  {done ? <Check className="h-4 w-4" aria-hidden="true" /> : i + 1}
-                </span>
-                <span className={`mt-1 text-[10px] leading-tight ${i === tlIndex ? "font-bold text-slate-900" : "text-slate-500"}`}>{t.label}</span>
-              </li>
-            );
-          })}
-        </ol>
+        <Card className="mt-4 p-4 sm:p-5">
+          <ol className="grid grid-cols-1 sm:grid-cols-5" aria-label="Andamento do atendimento">
+            {TIMELINE.map((t, i) => {
+              const done = i <= tlIndex && !(status === "pending" && i === 0);
+              const current = i === tlIndex;
+              return (
+                <li
+                  key={t.k}
+                  aria-current={current ? "step" : undefined}
+                  className={cn(
+                    "relative flex items-center gap-3 pb-4 last:pb-0 sm:flex-col sm:gap-2 sm:pb-0 sm:text-center",
+                    // linha que liga as etapas: vertical no celular, horizontal a partir de sm
+                    "before:absolute before:left-[15px] before:top-9 before:h-[calc(100%-20px)] before:w-0.5 last:before:hidden sm:before:left-[calc(50%+22px)] sm:before:top-[15px] sm:before:h-0.5 sm:before:w-[calc(100%-44px)]",
+                    i < tlIndex ? "before:bg-[var(--pb-ink)]" : "before:bg-stone-200"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold",
+                      done ? "bg-[var(--pb-solid)] text-[color:var(--pb-on)]" : "bg-stone-100 text-stone-600",
+                      current && "ring-4 ring-[var(--pb-ring)]"
+                    )}
+                  >
+                    {done ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : i + 1}
+                  </span>
+                  <span className={cn("min-w-0 text-sm leading-tight sm:px-1 sm:text-xs", current ? "font-bold text-stone-900" : "text-stone-600")}>{t.label}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
       )}
 
-      <dl className="mt-4 divide-y divide-slate-100 rounded-3xl border border-slate-100 bg-white px-4 shadow-sm">
-        {[
-          { Icon: Scissors, k: "Serviço", v: serviceName },
-          { Icon: CalendarDays, k: "Quando", v: when },
-          ...(petName ? [{ Icon: PawPrint, k: "Pet", v: petName }] : []),
-          ...(data.professional?.name ? [{ Icon: UserRound, k: "Profissional", v: data.professional.name }] : []),
-        ].map(({ Icon, k, v }) => (
-          <div key={k} className="flex items-start gap-3 py-3">
-            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--pb-ink)]" aria-hidden="true" />
-            <div className="min-w-0">
-              <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{k}</dt>
-              <dd className="break-words text-sm font-semibold text-slate-900">{v}</dd>
-            </div>
+      <Card className="mt-4 p-5">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <DetailField label="Serviço" value={serviceName} className={FIELD} />
+          <DetailField label="Quando" value={when} className={FIELD} />
+          {petName && <DetailField label="Pet" value={petName} className={FIELD} />}
+          {data.professional?.name && <DetailField label="Profissional" value={data.professional.name} className={FIELD} />}
+        </dl>
+        <div className="-mx-5 -mb-5 mt-5 flex items-center justify-between gap-3 rounded-b-3xl border-t border-dashed border-stone-300 bg-stone-50/70 px-5 py-4">
+          <div>
+            <p className="text-sm font-semibold text-stone-800">Valor</p>
+            <p className="text-xs text-stone-600">Pagamento na loja</p>
           </div>
-        ))}
-        <div className="flex items-center justify-between py-3">
-          <dt className="text-sm font-bold text-slate-700">Valor</dt>
-          <dd className="text-lg font-extrabold text-[var(--pb-ink)]">{fmtBRL(data.price)}</dd>
+          <p className="font-display text-2xl font-bold tabular-nums text-[color:var(--pb-ink)]">{fmtBRL(data.price)}</p>
         </div>
-      </dl>
+      </Card>
 
       {!cancelled && (
         <div className="mt-5">
@@ -151,34 +187,53 @@ export default function ManageAppointment({
       )}
 
       {statusOk && !withinLimit && (
-        <p className="mt-4 rounded-2xl bg-slate-50 p-3 text-center text-xs text-slate-600">
-          O cancelamento online é permitido até {cancelLimitHours}h antes do horário. Para alterar, fale com a loja pelo WhatsApp.
-        </p>
+        <Alert variant="info" className="mt-4 rounded-2xl border-[color:var(--pb-softer)] bg-[var(--pb-soft)] p-3.5 text-sm text-stone-800 [&_svg]:text-[color:var(--pb-ink)]">
+          O cancelamento online vai até {cancelLimitHours}h antes do horário. Para alterar este agendamento, fale com a loja pelo WhatsApp.
+        </Alert>
       )}
-      {canCancel && !confirming && (
-        <button type="button" onClick={() => setConfirming(true)} className="mt-4 min-h-12 w-full rounded-2xl border-2 border-red-200 text-sm font-bold text-red-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-red-200">
+      {canCancel && (
+        <PbButton variant="danger" className="mt-4 w-full" onClick={() => setConfirming(true)}>
           Cancelar agendamento
-        </button>
-      )}
-      {canCancel && confirming && (
-        <div className="mt-4 space-y-3 rounded-2xl bg-red-50 p-4">
-          <p className="text-sm font-bold text-red-800">Deseja mesmo cancelar?</p>
-          {cancelLimitHours ? <p className="text-xs text-red-700">O cancelamento é permitido até {cancelLimitHours}h antes do horário.</p> : null}
-          <label htmlFor="pb-cancel-reason" className="sr-only">Motivo (opcional)</label>
-          <textarea id="pb-cancel-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (opcional)" className="block w-full rounded-xl border-2 border-red-200 bg-white p-3 text-base focus:outline-none focus:ring-4 focus:ring-red-200" />
-          <div aria-live="assertive">{cancelError && <p role="alert" className="text-sm font-medium text-red-700">{cancelError}</p>}</div>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setConfirming(false)} className="min-h-12 flex-1 rounded-xl bg-white text-sm font-bold text-slate-700">Voltar</button>
-            <button type="button" onClick={doCancel} disabled={busy} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 text-sm font-bold text-white disabled:opacity-70">
-              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Sim, cancelar
-            </button>
-          </div>
-        </div>
+        </PbButton>
       )}
 
-      <button type="button" onClick={onNew} className="mt-4 min-h-12 w-full rounded-xl text-sm font-bold text-[var(--pb-ink)] underline underline-offset-4 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]">
-        Novo agendamento
-      </button>
+      <ConfirmModal
+        isOpen={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={doCancel}
+        loading={busy}
+        variant="danger"
+        title="Cancelar este agendamento?"
+        confirmLabel="Sim, cancelar"
+        cancelLabel="Manter agendamento"
+        message={
+          <div className="space-y-3">
+            <p>
+              {serviceName}
+              {petName ? ` para ${petName}` : ""}, {when}. {cancelLimitHours ? `O cancelamento é gratuito até ${cancelLimitHours}h antes do horário.` : ""}
+            </p>
+            <Textarea
+              label="Motivo (opcional)"
+              rows={2}
+              maxLength={200}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Conte para a loja, se quiser"
+              className="text-base"
+              wrapperClassName="[&_label]:text-sm! [&_label]:font-semibold! [&_label]:text-stone-800!"
+            />
+            {cancelError && (
+              <Alert variant="error" className="rounded-xl p-3 text-[13px]">
+                {cancelError}
+              </Alert>
+            )}
+          </div>
+        }
+      />
+
+      <PbButton variant="ghost" size="md" iconLeft={<CalendarPlus />} className="mt-3 w-full" onClick={onNew}>
+        Fazer novo agendamento
+      </PbButton>
     </div>
   );
 }

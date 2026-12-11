@@ -1,56 +1,70 @@
 import { useState } from "react";
-import { Download, Share, X } from "lucide-react";
+import { Download, Share, SquarePlus } from "lucide-react";
+import { Modal, ModalFooter } from "../ui";
+import { Card, LogoMark, PbButton } from "./ui";
 import { useInstallPrompt } from "./useInstallPrompt";
 
-export default function InstallBanner({ storeName }: { storeName: string }) {
+/** Convite discreto para instalar a página como app (Android/Chrome: botão de instalar; iPhone: passo a passo). */
+export default function InstallBanner({ storeName, logoUrl }: { storeName: string; logoUrl?: string | null }) {
   const { canPrompt, showIosHint, standalone, dismissed, install, dismiss } = useInstallPrompt();
   const [iosOpen, setIosOpen] = useState(false);
 
   if (standalone || dismissed || (!canPrompt && !showIosHint)) return null;
 
+  const steps = [
+    { Icon: Share, text: "Toque em Compartilhar, na barra do Safari." },
+    { Icon: SquarePlus, text: "Escolha “Adicionar à Tela de Início”." },
+    { Icon: Download, text: "Toque em “Adicionar”. Pronto: o app de " + storeName + " fica na sua tela." },
+  ];
+
   return (
-    <div className="mx-5 mb-3 rounded-2xl border border-[var(--pb-ring)] bg-[var(--pb-soft)] p-3">
-      <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--pb-accent)] text-[var(--pb-on)]">
-          <Download className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-slate-900">Instalar app</p>
-          <p className="truncate text-xs text-slate-600">Agende mais rápido com o app de {storeName}</p>
+    <>
+      <Card role="region" aria-label="Instalar o app" className="mb-5 border-[color:var(--pb-softer)] bg-[var(--pb-soft)] p-4 shadow-none">
+        <div className="flex items-start gap-3.5">
+          <LogoMark name={storeName} src={logoUrl} className="h-14 w-14 rounded-2xl border border-white shadow-md" textClassName="text-2xl" />
+          <div className="min-w-0 flex-1">
+            <p className="break-words font-display text-base font-semibold leading-snug text-stone-900">Leve a {storeName} no celular</p>
+            <p className="mt-0.5 text-sm leading-snug text-stone-700">Instale o app, de graça, e agende em poucos toques.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <PbButton size="md" iconLeft={<Download />} onClick={canPrompt ? install : () => setIosOpen(true)}>
+                {canPrompt ? "Instalar app" : "Como instalar"}
+              </PbButton>
+              <PbButton variant="ghost" size="md" onClick={dismiss}>
+                Agora não
+              </PbButton>
+            </div>
+          </div>
         </div>
-        {canPrompt ? (
-          <button
-            type="button"
-            onClick={install}
-            className="min-h-11 shrink-0 rounded-xl bg-[var(--pb-accent)] px-4 text-sm font-bold text-[var(--pb-on)] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]"
-          >
-            Instalar
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setIosOpen((v) => !v)}
-            aria-expanded={iosOpen}
-            className="min-h-11 shrink-0 rounded-xl bg-[var(--pb-accent)] px-4 text-sm font-bold text-[var(--pb-on)] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]"
-          >
-            Como?
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label="Dispensar"
-          className="flex h-11 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pb-ring)]"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      {iosOpen && !canPrompt && (
-        <p className="mt-2 flex flex-wrap items-center gap-1 rounded-xl bg-white/80 p-3 text-sm text-slate-700">
-          Toque em <Share className="inline h-4 w-4 text-[var(--pb-ink)]" aria-label="Compartilhar" /> <b>Compartilhar</b> →{" "}
-          <b>Adicionar à Tela de Início</b>
-        </p>
-      )}
-    </div>
+      </Card>
+
+      <Modal
+        isOpen={iosOpen}
+        onClose={() => setIosOpen(false)}
+        size="sm"
+        title="Instalar no iPhone"
+        subtitle="Leva menos de 10 segundos"
+        footer={
+          <ModalFooter>
+            <PbButton size="md" onClick={() => setIosOpen(false)}>
+              Entendi
+            </PbButton>
+          </ModalFooter>
+        }
+      >
+        <ol className="space-y-4">
+          {steps.map(({ Icon, text }, i) => (
+            <li key={i} className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--pb-soft)] text-[color:var(--pb-ink)]" aria-hidden="true">
+                <Icon className="h-5 w-5" />
+              </span>
+              <p className="pt-1.5 text-sm leading-snug text-stone-800">
+                <span className="mr-1 font-bold">{i + 1}.</span>
+                {text}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </Modal>
+    </>
   );
 }

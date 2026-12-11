@@ -67,16 +67,21 @@ export const SPECIES_LABEL: Record<Species | "all", string> = { dog: "Cachorro",
 export const SPECIES_EMOJI: Record<Species | "all", string> = { dog: "🐶", cat: "🐱", other: "🐾", all: "🐾" };
 export const SIZE_LABEL: Record<Size, string> = { small: "Pequeno", medium: "Médio", large: "Grande" };
 
-export interface StatusMeta { label: string; card: string; dot: string; chip: string; icon: any }
+/**
+ * TABELA ÚNICA de status do módulo (cor + rótulo). Reexportada por ./shared (que também traz o StatusBadge).
+ * pending=âmbar, confirmed=azul, checked_in=violeta, in_progress=índigo, ready=esmeralda, done=ardósia, cancelled=rosa, no_show=laranja.
+ * card = fundo/borda/texto de cartões na agenda; bar = faixa de cor; dot = bolinha; chip = pílula (legado); badge = classes p/ o Badge do kit.
+ */
+export interface StatusMeta { label: string; card: string; dot: string; chip: string; icon: any; bar: string; badge: string; text: string }
 export const STATUS: Record<ApptStatus, StatusMeta> = {
-  pending: { label: "Pendente", card: "bg-amber-50 border-amber-300 text-amber-900", dot: "bg-amber-500", chip: "bg-amber-100 text-amber-800", icon: Clock },
-  confirmed: { label: "Confirmado", card: "bg-sky-50 border-sky-300 text-sky-900", dot: "bg-sky-500", chip: "bg-sky-100 text-sky-800", icon: CircleDot },
-  checked_in: { label: "Chegou", card: "bg-indigo-50 border-indigo-300 text-indigo-900", dot: "bg-indigo-500", chip: "bg-indigo-100 text-indigo-800", icon: DoorOpen },
-  in_progress: { label: "Em atendimento", card: "bg-violet-50 border-violet-300 text-violet-900", dot: "bg-violet-500", chip: "bg-violet-100 text-violet-800", icon: PlayCircle },
-  ready: { label: "Pronto", card: "bg-teal-50 border-teal-300 text-teal-900", dot: "bg-teal-500", chip: "bg-teal-100 text-teal-800", icon: Sparkles },
-  done: { label: "Concluído", card: "bg-emerald-50 border-emerald-300 text-emerald-900", dot: "bg-emerald-500", chip: "bg-emerald-100 text-emerald-800", icon: CheckCircle2 },
-  cancelled: { label: "Cancelado", card: "bg-slate-100 border-slate-300 text-slate-500", dot: "bg-slate-400", chip: "bg-slate-200 text-slate-600", icon: XCircle },
-  no_show: { label: "Faltou", card: "bg-rose-50 border-rose-300 text-rose-900", dot: "bg-rose-500", chip: "bg-rose-100 text-rose-800", icon: UserX },
+  pending: { label: "Pendente", card: "bg-amber-50 border-amber-200 text-amber-900", dot: "bg-amber-500", chip: "bg-amber-100 text-amber-800", icon: Clock, bar: "bg-amber-500", badge: "bg-amber-50 text-amber-800 border-amber-200", text: "text-amber-700" },
+  confirmed: { label: "Confirmado", card: "bg-blue-50 border-blue-200 text-blue-900", dot: "bg-blue-500", chip: "bg-blue-100 text-blue-800", icon: CircleDot, bar: "bg-blue-500", badge: "bg-blue-50 text-blue-700 border-blue-200", text: "text-blue-700" },
+  checked_in: { label: "Chegou", card: "bg-violet-50 border-violet-200 text-violet-900", dot: "bg-violet-500", chip: "bg-violet-100 text-violet-800", icon: DoorOpen, bar: "bg-violet-500", badge: "bg-violet-50 text-violet-700 border-violet-200", text: "text-violet-700" },
+  in_progress: { label: "Em atendimento", card: "bg-indigo-50 border-indigo-200 text-indigo-900", dot: "bg-indigo-500", chip: "bg-indigo-100 text-indigo-800", icon: PlayCircle, bar: "bg-indigo-600", badge: "bg-indigo-50 text-indigo-700 border-indigo-200", text: "text-indigo-700" },
+  ready: { label: "Pronto", card: "bg-emerald-50 border-emerald-300 text-emerald-900", dot: "bg-emerald-500", chip: "bg-emerald-100 text-emerald-800", icon: Sparkles, bar: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-700 border-emerald-300", text: "text-emerald-700" },
+  done: { label: "Concluído", card: "bg-slate-50 border-slate-200 text-slate-600", dot: "bg-slate-400", chip: "bg-slate-100 text-slate-600", icon: CheckCircle2, bar: "bg-slate-400", badge: "bg-slate-100 text-slate-600 border-slate-200", text: "text-slate-600" },
+  cancelled: { label: "Cancelado", card: "bg-rose-50 border-rose-200 text-rose-800", dot: "bg-rose-400", chip: "bg-rose-100 text-rose-700", icon: XCircle, bar: "bg-rose-400", badge: "bg-rose-50 text-rose-700 border-rose-200", text: "text-rose-600" },
+  no_show: { label: "Faltou", card: "bg-orange-50 border-orange-200 text-orange-900", dot: "bg-orange-500", chip: "bg-orange-100 text-orange-800", icon: UserX, bar: "bg-orange-500", badge: "bg-orange-50 text-orange-700 border-orange-200", text: "text-orange-700" },
 };
 export const apptDuration = (a: PetAppointment) => Math.round((new Date(a.end_at).getTime() - new Date(a.start_at).getTime()) / 60000);
 
