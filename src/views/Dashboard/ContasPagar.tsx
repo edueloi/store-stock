@@ -356,6 +356,13 @@ const STATUS_TABS = [
 ] as const;
 type StatusTabId = typeof STATUS_TABS[number]["id"];
 
+// Seções da página: contas a pagar do dia a dia x comissões de técnicos/vendedores.
+const MAIN_TABS = [
+  { id: "contas", label: "Contas", icon: Wallet },
+  { id: "comissoes", label: "Comissões", icon: Percent },
+] as const;
+type MainTabId = typeof MAIN_TABS[number]["id"];
+
 const FORM_TABS = [
   { id: "dados", label: "Dados", icon: FileText },
   { id: "pagamento", label: "Pagamento", icon: DollarSign },
@@ -1042,23 +1049,24 @@ export default function ContasPagar() {
   const [formTab, setFormTab] = useState<FormTabId>("dados");
   useEffect(() => { if (!isFormModal) setFormTab("dados"); }, [isFormModal]);
 
+  // Trocar de seção sempre volta ao resumo mensal das comissões (clicar em "Comissões" já estando nela também).
+  const changeMainView = (view: MainTabId) => { setMainView(view); setCommissionDetail(null); };
+
   if (mainView === "comissoes") {
     return (
       <PageWrapper>
         <div className="space-y-4">
           <SectionTitle title="Contas a Pagar" description="Comissões geradas por pessoa, mês a mês" icon={Wallet} />
-          <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm">
-            <button type="button" onClick={() => { setMainView("contas"); setCommissionDetail(null); }} className="bg-white px-4 py-1.5 font-medium text-slate-600 hover:bg-slate-50">Contas</button>
-            <button type="button" onClick={() => setCommissionDetail(null)} className="bg-slate-900 px-4 py-1.5 font-medium text-white">Comissões</button>
-          </div>
-          {commissionDetail ? (
-            <div className="space-y-3">
-              <Button size="sm" variant="outline" onClick={() => setCommissionDetail(null)}>← Voltar ao resumo mensal</Button>
-              <ServiceCommissions role={commissionDetail} />
-            </div>
-          ) : (
-            <CommissionsByMonth onOpenDetail={setCommissionDetail} />
-          )}
+          <Tabs<MainTabId> items={MAIN_TABS} value="comissoes" onChange={changeMainView} label="Seções de Contas a Pagar">
+            {commissionDetail ? (
+              <div className="space-y-3">
+                <Button size="sm" variant="outline" onClick={() => setCommissionDetail(null)}>← Voltar ao resumo mensal</Button>
+                <ServiceCommissions role={commissionDetail} />
+              </div>
+            ) : (
+              <CommissionsByMonth onOpenDetail={setCommissionDetail} />
+            )}
+          </Tabs>
         </div>
       </PageWrapper>
     );
@@ -1096,10 +1104,8 @@ export default function ContasPagar() {
 
         <ContasPagarPageTour ref={tourRef} />
 
-        <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm">
-          <button type="button" className="bg-slate-900 px-4 py-1.5 font-medium text-white">Contas</button>
-          <button type="button" onClick={() => setMainView("comissoes")} className="bg-white px-4 py-1.5 font-medium text-slate-600 hover:bg-slate-50">Comissões</button>
-        </div>
+        <Tabs<MainTabId> items={MAIN_TABS} value="contas" onChange={changeMainView} label="Seções de Contas a Pagar">
+        <div className="space-y-4">
 
         {/* Summary cards */}
         <StatGrid cols={4} data-tour="contas-pagar-summary-cards">
@@ -1466,6 +1472,9 @@ export default function ContasPagar() {
         </Tabs>
 
         </div>
+
+        </div>
+        </Tabs>
       </div>
 
       {/* ─────────────────────── MODALS ─────────────────────────────── */}

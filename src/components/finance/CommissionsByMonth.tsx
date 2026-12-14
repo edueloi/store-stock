@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Wallet } from "lucide-react";
-import { Badge, Button, ContentCard, EmptyState } from "../ui";
+import { ChevronLeft, ChevronRight, Users, Wallet, Wrench } from "lucide-react";
+import { Badge, Button, ContentCard, EmptyState, FilterLineSegmented, Tabs } from "../ui";
 
 type Role = "technician" | "seller";
+type Mode = "total" | "pending";
+
+const ROLE_TABS = [
+  { id: "technician", label: "Técnicos", icon: Wrench },
+  { id: "seller", label: "Vendedores", icon: Users },
+] as const;
+
+const MODE_OPTIONS: { value: Mode; label: string }[] = [
+  { value: "total", label: "Geradas" },
+  { value: "pending", label: "A pagar" },
+];
 
 interface Row {
   id: number;
@@ -30,7 +41,7 @@ export default function CommissionsByMonth({ onOpenDetail }: { onOpenDetail?: (r
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<"total" | "pending">("total");
+  const [mode, setMode] = useState<Mode>("total");
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -69,24 +80,10 @@ export default function CommissionsByMonth({ onOpenDetail }: { onOpenDetail?: (r
   const label = role === "technician" ? "Técnico" : "Vendedor";
 
   return (
+    <Tabs<Role> items={ROLE_TABS} value={role} onChange={setRole} label="Comissões por tipo de pessoa">
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm">
-            {(["technician", "seller"] as Role[]).map((r) => (
-              <button key={r} type="button" onClick={() => setRole(r)}
-                className={`px-3 py-1.5 font-medium ${role === r ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
-                {r === "technician" ? "Técnicos" : "Vendedores"}
-              </button>
-            ))}
-          </div>
-          <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm">
-            {([["total", "Geradas"], ["pending", "A pagar"]] as const).map(([k, t]) => (
-              <button key={k} type="button" onClick={() => setMode(k)}
-                className={`px-3 py-1.5 font-medium ${mode === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>{t}</button>
-            ))}
-          </div>
-        </div>
+        <FilterLineSegmented<Mode> value={mode} onChange={setMode} options={MODE_OPTIONS} />
         <div className="flex items-center gap-1">
           <Button size="sm" variant="outline" onClick={() => setYear((y) => y - 1)} iconLeft={<ChevronLeft size={14} />} aria-label="Ano anterior" />
           <span className="min-w-[56px] text-center text-sm font-semibold tabular-nums">{year}</span>
@@ -160,5 +157,6 @@ export default function CommissionsByMonth({ onOpenDetail }: { onOpenDetail?: (r
         A comissão é calculada só sobre a mão de obra (peças e produtos não comissionam) e entra no mês em que a O.S. foi faturada/concluída. Para marcar como paga, use "Pagar / detalhar".
       </p>
     </div>
+    </Tabs>
   );
 }
