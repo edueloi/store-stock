@@ -8,6 +8,7 @@ import {
   Printer,
   Mail,
   Info,
+  Pencil,
 } from "lucide-react";
 import PageHeader from "../../components/layout/PageHeader";
 import TokenA3Bar from "../../components/fiscal/TokenA3Bar";
@@ -21,6 +22,7 @@ import { fetchRemotePrintTerminals, requestRemotePrint, type RemotePrintTerminal
 import { fetchNfceCupomText, printThermalText } from "../../lib/thermalReceipt";
 import FiscalCodeLookup from "../../components/fiscal/FiscalCodeLookup";
 import NfeInvoicesTab from "../../components/fiscal/NfeInvoicesTab";
+import NfceDocumentModal, { isNfceDocumentProblem } from "../../components/fiscal/NfceDocumentModal";
 import { useFiscalDocs } from "../../lib/fiscalDocuments";
 import { isValidBrWhatsapp, maskBrWhatsapp, whatsappDigits, WHATSAPP_PLACEHOLDER } from "../../lib/phoneBr";
 
@@ -161,6 +163,7 @@ function NfceTabContent() {
   const [whatsappNumberTarget, setWhatsappNumberTarget] = useState<NfceInvoice | null>(null);
   const [whatsappNumberInput, setWhatsappNumberInput] = useState("");
   const [errorDetailTarget, setErrorDetailTarget] = useState<NfceInvoice | null>(null);
+  const [fixDocTarget, setFixDocTarget] = useState<NfceInvoice | null>(null); // nota recusada por CPF/CNPJ: abre "Corrigir CPF/CNPJ"
   const notify = useToast();
 
   // Imprimir o cupom fiscal na térmica: neste aparelho ou em outro terminal vinculado.
@@ -618,6 +621,11 @@ function NfceTabContent() {
                       <div className="flex items-center gap-2 justify-end flex-nowrap whitespace-nowrap shrink-0">
                         {(inv.status === "error" || inv.status === "rejected") && (
                           <>
+                            {isNfceDocumentProblem(inv) && (
+                              <Button variant="primary" size="sm" onClick={() => setFixDocTarget(inv)}>
+                                <Pencil size={12} /> Corrigir CPF/CNPJ
+                              </Button>
+                            )}
                             <Button variant="danger" size="sm" onClick={() => handleRetry(inv.order_id)} disabled={retrying === inv.order_id}>
                               {retrying === inv.order_id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Reemitir
                             </Button>
@@ -735,6 +743,11 @@ function NfceTabContent() {
                   <div className="flex items-center gap-2 flex-wrap justify-end">
                     {(inv.status === "error" || inv.status === "rejected") && (
                       <>
+                        {isNfceDocumentProblem(inv) && (
+                          <Button variant="primary" size="sm" onClick={() => setFixDocTarget(inv)}>
+                            <Pencil size={12} /> Corrigir CPF/CNPJ
+                          </Button>
+                        )}
                         <Button variant="danger" size="sm" onClick={() => handleRetry(inv.order_id)} disabled={retrying === inv.order_id}>
                           {retrying === inv.order_id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Reemitir
                         </Button>
@@ -896,13 +909,31 @@ function NfceTabContent() {
       </Modal>
 
 
+      <NfceDocumentModal
+        open={!!fixDocTarget}
+        orderId={fixDocTarget?.order_id ?? null}
+        reason={fixDocTarget?.rejection_reason}
+        token={token}
+        onClose={() => setFixDocTarget(null)}
+        onSaved={() => (fixDocTarget ? handleRetry(fixDocTarget.order_id) : undefined)}
+      />
+
       <Modal
         open={!!errorDetailTarget}
         onClose={() => setErrorDetailTarget(null)}
         title="Detalhe da Rejeição"
         subtitle={errorDetailTarget ? `Nota nº ${errorDetailTarget.number} · Pedido #${String(errorDetailTarget.order_id).padStart(6, "0")}` : undefined}
         size="sm"
-        footer={<Button onClick={() => setErrorDetailTarget(null)}>Fechar</Button>}
+        footer={
+          <ModalFooter>
+            <Button variant="outline" onClick={() => setErrorDetailTarget(null)}>Fechar</Button>
+            {isNfceDocumentProblem(errorDetailTarget) && (
+              <Button onClick={() => { setFixDocTarget(errorDetailTarget); setErrorDetailTarget(null); }}>
+                <Pencil size={12} /> Corrigir CPF/CNPJ
+              </Button>
+            )}
+          </ModalFooter>
+        }
       >
         <div className="space-y-3">
           <div className="bg-rose-50 border border-rose-200 rounded-lg px-4 py-3 text-[13px] font-medium text-rose-700 leading-relaxed break-words">

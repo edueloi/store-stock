@@ -11,6 +11,7 @@ import { recalculateCashSessionSummary } from "./cash-sessions.controller";
 import { adjustStoreCheckoutStock } from "../services/store-checkout-stock";
 import { finalizeSaleOrder, SaleError } from "./sales.controller";
 import { restoreFractionStock } from "../utils/fraction-stock";
+import { cpfCnpjError } from "../../shared/cpfCnpj";
 import { returnProductStock } from "../utils/stock-adjust";
 
 function getTenantId(req: Request) {
@@ -127,7 +128,7 @@ export async function listOrders(req: Request, res: Response) {
           include: { product: { select: { name: true, image_url: true, barcode: true, sku: true } } },
         },
         services: true,
-        nfce_invoice: { select: { status: true, access_key: true, environment: true } },
+        nfce_invoice: { select: { status: true, access_key: true, environment: true, rejection_code: true, rejection_reason: true } },
         nfe_invoice: { select: { status: true, access_key: true, environment: true } },
       },
     });
@@ -574,10 +575,11 @@ export async function updateOrderDocument(req: Request, res: Response) {
     }
 
     const digits = (customer_document ?? "").replace(/\D/g, "");
-    if (digits && digits.length !== 11 && digits.length !== 14) {
-      res.status(422).json({
-        error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.",
-      });
+    // Confere também os dígitos verificadores: antes só o tamanho era checado, e um CPF com um número
+    // trocado era aceito aqui e só estourava na emissão da nota.
+    const docError = digits ? cpfCnpjError(digits) : null;
+    if (docError) {
+      res.status(422).json({ error: docError });
       return;
     }
 

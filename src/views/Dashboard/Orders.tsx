@@ -45,7 +45,9 @@ import { onRealtimeAny } from "../../lib/realtime";
 import { fetchRemotePrintTerminals, requestRemotePrint, type RemotePrintTerminal } from "../../lib/remotePrint";
 import { printThermalText, buildOrderReceiptText } from "../../lib/thermalReceipt";
 import { buildWarrantyDocumentHtml } from "../../lib/warrantyDocument";
-import { Printer } from "lucide-react";
+import { Printer, Pencil } from "lucide-react";
+import NfceDocumentModal, { isNfceDocumentProblem } from "../../components/fiscal/NfceDocumentModal";
+import { cpfCnpjError } from "../../../shared/cpfCnpj";
 import OrderReturnModal, { type OrderReturnResult } from "./OrderReturnModal";
 import OrderShippingLabel from "../../components/orders/OrderShippingLabel";
 import OrdersPageTour, { type OrdersPageTourHandle } from "../../components/onboarding/OrdersPageTour";
@@ -536,6 +538,8 @@ export default function Orders() {
   const [documentTarget, setDocumentTarget] = useState<Order | OrderDetail | null>(null);
   const [documentInput, setDocumentInput] = useState("");
   const [savingDocument, setSavingDocument] = useState(false);
+  // Nota recusada por CPF/CNPJ errado: "Corrigir CPF/CNPJ" troca o número e reemite (sem refazer a venda)
+  const [fixDocOrder, setFixDocOrder] = useState<Order | OrderDetail | null>(null);
 
   const ordersPageTourRef = useRef<OrdersPageTourHandle>(null);
   const [helpTopic, setHelpTopic] = useState<OrdersHelpTopic>("venda");
@@ -1674,11 +1678,20 @@ ${
                           <Loader2 size={10} className="animate-spin" /> Processando
                         </span>
                       ) : order.nfce_invoice?.status === "rejected" || order.nfce_invoice?.status === "error" ? (
-                        <button onClick={() => handleEmitNfce(order.id)} disabled={emittingNfceId === order.id}
-                          className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold bg-red-50 text-red-500 border border-red-100 hover:bg-red-100 transition-colors disabled:opacity-50"
-                          title="Tentar novamente">
-                          {emittingNfceId === order.id ? <Loader2 size={10} className="animate-spin" /> : <AlertTriangle size={10} />} Reemitir
-                        </button>
+                        <div className="flex flex-col items-center gap-1">
+                          {isNfceDocumentProblem(order.nfce_invoice) && (
+                            <button onClick={() => setFixDocOrder(order)}
+                              className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                              title={order.nfce_invoice?.rejection_reason ?? "CPF/CNPJ da nota recusado"}>
+                              <Pencil size={10} /> Corrigir CPF/CNPJ
+                            </button>
+                          )}
+                          <button onClick={() => handleEmitNfce(order.id)} disabled={emittingNfceId === order.id}
+                            className="inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold bg-red-50 text-red-500 border border-red-100 hover:bg-red-100 transition-colors disabled:opacity-50"
+                            title="Tentar novamente">
+                            {emittingNfceId === order.id ? <Loader2 size={10} className="animate-spin" /> : <AlertTriangle size={10} />} Reemitir
+                          </button>
+                        </div>
                       ) : (
 <div className="flex flex-col items-center gap-1">
 <button onClick={() => handleEmitNfce(order.id)} disabled={emittingNfceId === order.id}
@@ -1928,10 +1941,18 @@ ${
                       <Loader2 size={10} className="animate-spin" /> Nota Processando
                     </span>
                   ) : order.nfce_invoice?.status === "rejected" || order.nfce_invoice?.status === "error" ? (
-                    <button onClick={() => handleEmitNfce(order.id)} disabled={emittingNfceId === order.id}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-red-50 text-red-500 border border-red-100 disabled:opacity-50">
-                      {emittingNfceId === order.id ? <Loader2 size={10} className="animate-spin" /> : <AlertTriangle size={10} />} Reemitir Nota
-                    </button>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {isNfceDocumentProblem(order.nfce_invoice) && (
+                        <button onClick={() => setFixDocOrder(order)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-blue-600 text-white">
+                          <Pencil size={10} /> Corrigir CPF/CNPJ
+                        </button>
+                      )}
+                      <button onClick={() => handleEmitNfce(order.id)} disabled={emittingNfceId === order.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-red-50 text-red-500 border border-red-100 disabled:opacity-50">
+                        {emittingNfceId === order.id ? <Loader2 size={10} className="animate-spin" /> : <AlertTriangle size={10} />} Reemitir Nota
+                      </button>
+                    </div>
                   ) : (
 <div className="flex flex-wrap items-center gap-2">
 <button onClick={() => handleEmitNfce(order.id)} disabled={emittingNfceId === order.id}
@@ -2441,6 +2462,21 @@ ${
         </div>
       </Modal>
 
+      {/* CPF/CNPJ recusado na emissão da NFC-e — corrige e reemite */}
+      <NfceDocumentModal
+        open={!!fixDocOrder}
+        orderId={fixDocOrder?.id ?? null}
+        reason={fixDocOrder?.nfce_invoice?.rejection_reason}
+        token={token()}
+        onClose={() => setFixDocOrder(null)}
+        onSaved={async () => {
+          const id = fixDocOrder?.id;
+          if (!id) return;
+          await handleEmitNfce(id);
+          void fetchOrders();
+        }}
+      />
+
       {/* CPF/CNPJ — informa/corrige o documento pra habilitar "Gerar NF" */}
       <Modal
         open={!!documentTarget}
@@ -2452,11 +2488,11 @@ ${
           <ModalFooter>
             <Button variant="outline" onClick={() => setDocumentTarget(null)} disabled={savingDocument}>Voltar</Button>
             <Button variant="outline" onClick={() => handleSaveDocument(false)}
-              disabled={savingDocument || documentInput.replace(/\D/g, "").length < 11}>
+              disabled={savingDocument || !!cpfCnpjError(documentInput)}>
               Só salvar
             </Button>
             <Button onClick={() => handleSaveDocument(true)} loading={savingDocument}
-              disabled={documentInput.replace(/\D/g, "").length < 11} iconLeft={<FileText size={14} />}>
+              disabled={!!cpfCnpjError(documentInput)} iconLeft={<FileText size={14} />}>
               Salvar e gerar NF
             </Button>
           </ModalFooter>
@@ -2473,6 +2509,7 @@ ${
             value={documentInput}
             onChange={(e) => setDocumentInput(e.target.value)}
             placeholder="000.000.000-00 ou 00.000.000/0000-00"
+            error={[11, 14].includes(documentInput.replace(/\D/g, "").length) ? cpfCnpjError(documentInput) ?? undefined : undefined}
           />
         </div>
       </Modal>

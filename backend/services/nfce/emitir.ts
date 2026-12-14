@@ -16,6 +16,7 @@ import { callSefazSoap, extractProtTag } from "./soapClient";
 import { buildQrCodeUrl, buildUrlChave } from "./qrcode";
 import { generateDanfePdf, generateDanfeA4Pdf, formatCpfCnpjDanfe, type DanfeInput } from "./danfe";
 import { getReceiptFooter, isReceiptLogoEnabled } from "../../../shared/receiptFooter";
+import { isValidCpfCnpj } from "../../../shared/cpfCnpj";
 
 // Traduz o "tPag" derivado do token de pagamento do PDV (ver sales.controller.ts)
 export function paymentsFromOrder(paymentMethod: string | null, totalAmount?: number, changeAmount = 0): PaymentSegment[] {
@@ -44,27 +45,8 @@ function isGtinPrefixRejection(xMotivo: string | null): boolean {
 }
 
 // CPF/CNPJ com dígitos verificadores corretos? Documento inválido nem deve ir para a SEFAZ.
-export function isValidCpfCnpj(raw: string | undefined | null): boolean {
-  const d = (raw ?? "").replace(/\D/g, "");
-  if (!/^\d+$/.test(d) || /^(\d)+$/.test(d)) return false;
-  const check = (digits: number[], weights: number[]) => {
-    const sum = digits.reduce((acc, n, i) => acc + n * weights[i], 0);
-    const r = sum % 11;
-    return r < 2 ? 0 : 11 - r;
-  };
-  const nums = d.split("").map(Number);
-  if (d.length === 11) {
-    const d1 = check(nums.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]);
-    const d2 = check(nums.slice(0, 9).concat(d1), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
-    return nums[9] === d1 && nums[10] === d2;
-  }
-  if (d.length === 14) {
-    const d1 = check(nums.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
-    const d2 = check(nums.slice(0, 12).concat(d1), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
-    return nums[12] === d1 && nums[13] === d2;
-  }
-  return false;
-}
+// A regra vive em shared/cpfCnpj.ts (o front usa a mesma); reexportada aqui porque a NF-e importa daqui.
+export { isValidCpfCnpj };
 
 // Rejeição por causa do destinatário (ex.: cStat 181 "CNPJ do destinatário não cadastrado
 // na Receita Federal"): a base da SEFAZ às vezes não reconhece um CPF/CNPJ real e válido.
@@ -180,7 +162,7 @@ async function emitirNfceCore(orderId: number, opts: EmitirNfceOpts = {}): Promi
           rejection_code: "destinatario-invalido",
           rejection_reason:
             `O CPF/CNPJ informado para o cliente (${formatCpfCnpjDanfe(customerDocument)}) é inválido, então a nota NÃO foi emitida. ` +
-            "Corrija o documento no cadastro do cliente ou da venda, ou escolha \"Emitir sem identificar o cliente\".",
+            "Clique em \"Corrigir CPF/CNPJ\" para informar o número certo, ou escolha \"Emitir sem identificar o cliente\".",
           last_attempt_at: new Date(),
         },
       });
@@ -451,7 +433,7 @@ async function emitirNfceCore(orderId: number, opts: EmitirNfceOpts = {}): Promi
             rejection_code: "destinatario",
             rejection_reason:
               `A SEFAZ recusou o CPF/CNPJ do cliente (${xMotivo}). A nota NÃO foi emitida. ` +
-              "Tente de novo em alguns minutos, ou escolha \"Emitir sem identificar o cliente\".",
+              "Confira o número em \"Corrigir CPF/CNPJ\", tente de novo em alguns minutos, ou escolha \"Emitir sem identificar o cliente\".",
           },
         });
       }

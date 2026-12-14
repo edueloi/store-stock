@@ -2,6 +2,8 @@ import { Router } from "express";
 
 import {
   getNfceByOrder,
+  getNfceDocument,
+  updateNfceDocument,
   fiscalCheckForOrder,
   emitNfceForOrder,
   retryNfce,
@@ -34,6 +36,8 @@ router.post("/retry-batch", retryNfceBatch);
 router.get("/xml-batch", downloadNfceXmlBatch);
 router.get("/danfe-batch", downloadDanfeBatch);
 router.get("/:orderId/fiscal-check", fiscalCheckForOrder);
+router.get("/:orderId/document", getNfceDocument);
+router.put("/:orderId/document", updateNfceDocument);
 router.get("/:orderId", getNfceByOrder);
 router.post("/:orderId/emit", emitNfceForOrder);
 router.post("/:orderId/retry", retryNfce);

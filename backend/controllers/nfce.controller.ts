@@ -16,6 +16,7 @@ import { sendWhatsappDocument } from "../services/whatsapp.service";
 import { loadEmailSignature, sendTenantEmail } from "../services/store-email.service";
 import { buildNfceEmail } from "../utils/document-email-text";
 import { getReceiptFooter, isReceiptLogoEnabled } from "../../shared/receiptFooter";
+import { cpfCnpjError, formatCpfCnpj, isValidCpfCnpj, onlyDigits } from "../../shared/cpfCnpj";
 
 const PAYMENT_LABELS: Record<string, string> = { money: "Dinheiro", pix: "PIX", debit: "Débito", credit: "Crédito", crediario: "Crediário" };
 
@@ -140,6 +141,69 @@ export async function getNfceByOrder(req: Request, res: Response) {
     res.json(invoice);
   } catch {
     res.status(500).json({ error: "Failed to fetch NFC-e" });
+  }
+}
+
+/**
+ * GET /api/nfce/:orderId/document — o CPF/CNPJ que vai na NFC-e do pedido, com a MESMA prioridade da emissão (emitir.ts):
+ * o digitado na venda; se não houver, o do cadastro do cliente. Alimenta o modal "Corrigir CPF/CNPJ".
+ */
+export async function getNfceDocument(req: Request, res: Response) {
+  try {
+    const orderId = Number(req.params.orderId);
+    const tenantId = getTenantId(req);
+    const order = await prisma.order.findFirst({ where: { id: orderId, tenant_id: tenantId }, select: { customer_id: true, customer_document: true } });
+    if (!order) { res.status(404).json({ error: "Venda não encontrada" }); return; }
+    const customer = order.customer_id
+      ? await prisma.customer.findFirst({ where: { id: order.customer_id, tenant_id: tenantId }, select: { id: true, name: true, legal_name: true, document: true } })
+      : null;
+    const sale = onlyDigits(order.customer_document);
+    const registry = onlyDigits(customer?.document);
+    const document = sale || registry;
+    res.json({
+      document,
+      source: sale ? "venda" : registry ? "cadastro" : null,
+      valid: isValidCpfCnpj(document),
+      customer: customer ? { id: customer.id, name: customer.legal_name || customer.name, document: registry } : null,
+    });
+  } catch {
+    res.status(500).json({ error: "Não foi possível carregar o CPF/CNPJ da nota." });
+  }
+}
+
+/**
+ * PUT /api/nfce/:orderId/document — corrige o CPF/CNPJ de uma NFC-e que NÃO foi autorizada (ex.: número digitado errado na venda,
+ * bloqueado na emissão). Grava no pedido (que tem prioridade na emissão) e, se o operador pedir, também no cadastro do cliente.
+ * Não reemite: a tela chama o "reemitir" que já usa depois de salvar.
+ */
+export async function updateNfceDocument(req: Request, res: Response) {
+  try {
+    const orderId = Number(req.params.orderId);
+    const tenantId = getTenantId(req);
+    const body = (req.body ?? {}) as { document?: string; updateCustomer?: boolean };
+    const digits = onlyDigits(body.document);
+    const docError = cpfCnpjError(digits);
+    if (docError) { res.status(422).json({ error: docError }); return; }
+
+    const order = await prisma.order.findFirst({ where: { id: orderId, tenant_id: tenantId }, select: { id: true, customer_id: true } });
+    if (!order) { res.status(404).json({ error: "Venda não encontrada" }); return; }
+    const invoice = await prisma.nfceInvoice.findFirst({ where: { order_id: orderId, tenant_id: tenantId }, select: { status: true } });
+    if (invoice?.status === "authorized") { res.status(409).json({ error: "A NFC-e deste pedido já foi autorizada: o CPF/CNPJ não pode mais ser alterado." }); return; }
+    if (invoice?.status === "pending" || invoice?.status === "processing") { res.status(409).json({ error: "A nota está sendo emitida agora. Aguarde o resultado para corrigir o CPF/CNPJ." }); return; }
+
+    await prisma.order.update({ where: { id: orderId }, data: { customer_document: digits } });
+
+    let customerUpdated = false;
+    if (body.updateCustomer === true && order.customer_id) {
+      // o cadastro guarda o documento como foi digitado (com máscara): mantém o mesmo jeito
+      const done = await prisma.customer.updateMany({ where: { id: order.customer_id, tenant_id: tenantId }, data: { document: formatCpfCnpj(digits) } });
+      customerUpdated = done.count > 0;
+    }
+
+    emitToTenant(tenantId, "order:updated", { orderId });
+    res.json({ success: true, document: digits, customer_updated: customerUpdated });
+  } catch {
+    res.status(500).json({ error: "Não foi possível salvar o CPF/CNPJ da nota." });
   }
 }
 

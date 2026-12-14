@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Loader2, RefreshCw, Download, CheckCircle2, AlertCircle } from "lucide-react";
+import { FileText, Loader2, RefreshCw, Download, CheckCircle2, AlertCircle, Pencil } from "lucide-react";
 import { Button, Input } from "../ui";
 import Modal from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import FiscalCodeLookup from "./FiscalCodeLookup";
+import NfceDocumentModal, { isNfceDocumentProblem } from "./NfceDocumentModal";
 import { onRealtimeAny } from "../../lib/realtime";
 import type { NfceInvoice } from "../../types";
 
@@ -41,6 +42,7 @@ export default function NfceOrderPanel({ orderId, autoEmit = false, className = 
   const [drafts, setDrafts] = useState<Record<number, FiscalDraft>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [fixDocOpen, setFixDocOpen] = useState(false);
   const autoDone = useRef(false);
 
   const load = useCallback(async () => {
@@ -157,18 +159,31 @@ export default function NfceOrderPanel({ orderId, autoEmit = false, className = 
           <Button variant={failed ? "outline" : "primary"} size="sm" fullWidth loading={busy} onClick={() => void start()} iconLeft={failed ? <RefreshCw size={13} /> : <FileText size={13} />}>
             {failed ? "Tentar de novo" : "Emitir NFC-e"}
           </Button>
-          {(invoice?.rejection_code === "destinatario" || invoice?.rejection_code === "destinatario-invalido") && (
-            <Button
-              variant="outline" size="sm" fullWidth
-              onClick={() => {
-                if (window.confirm("Emitir a NFC-e SEM o CPF/CNPJ do cliente como destinatário? A nota sairá como consumidor não identificado (o nome do cliente vai só nas informações complementares).")) void send(true, true);
-              }}
-            >
-              Emitir sem identificar o cliente
-            </Button>
+          {isNfceDocumentProblem(invoice) && (
+            <>
+              <Button variant="primary" size="sm" fullWidth onClick={() => setFixDocOpen(true)} iconLeft={<Pencil size={13} />}>
+                Corrigir CPF/CNPJ
+              </Button>
+              <Button
+                variant="outline" size="sm" fullWidth
+                onClick={() => {
+                  if (window.confirm("Emitir a NFC-e SEM o CPF/CNPJ do cliente como destinatário? A nota sairá como consumidor não identificado (o nome do cliente vai só nas informações complementares).")) void send(true, true);
+                }}
+              >
+                Emitir sem identificar o cliente
+              </Button>
+            </>
           )}
         </>
       )}
+
+      <NfceDocumentModal
+        open={fixDocOpen}
+        orderId={orderId}
+        reason={invoice?.rejection_reason}
+        onClose={() => setFixDocOpen(false)}
+        onSaved={() => send(true)}
+      />
 
       <Modal
         open={!!missing}

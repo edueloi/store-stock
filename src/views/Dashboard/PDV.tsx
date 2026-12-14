@@ -17,6 +17,8 @@ import Combobox from "../../components/ui/Combobox";
 import { Button, IconButton } from "../../components/ui/Button";
 import { Input, Textarea, Select } from "../../components/ui/Input";
 import { Modal, ModalFooter } from "../../components/ui/Modal";
+import NfceDocumentModal, { isNfceDocumentProblem } from "../../components/fiscal/NfceDocumentModal";
+import { cpfCnpjError } from "../../../shared/cpfCnpj";
 import { Badge } from "../../components/ui/Badge";
 import { Tabs } from "../../components/ui/Tabs";
 import { Alert } from "../../components/ui/Alert";
@@ -364,6 +366,8 @@ export default function PDV() {
   const [showReceipt, setShowReceipt]     = useState(false);
   const [nfceInvoice, setNfceInvoice]     = useState<NfceInvoice | null>(null);
   const [nfceRetrying, setNfceRetrying]   = useState(false);
+  const [fixDocOpen, setFixDocOpen]       = useState(false); // "Corrigir CPF/CNPJ" da NFC-e recusada
+  const [customerDocTouched, setCustomerDocTouched] = useState(false); // só avisa "CPF inválido" depois de sair do campo
   const [nfceRequested, setNfceRequested] = useState(false);
   const [nfceEmitting, setNfceEmitting]   = useState(false);
   const [nfceEmitError, setNfceEmitError] = useState<string | null>(null);
@@ -3542,8 +3546,13 @@ export default function PDV() {
                           CPF/CNPJ na Nota (opcional)
                         </label>
                         <input value={customerDocument} onChange={(e) => setCustomerDocument(maskDoc(e.target.value))}
+                          onBlur={() => setCustomerDocTouched(true)}
                           inputMode="numeric" placeholder="000.000.000-00"
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 text-[12px] font-mono focus:outline-none focus:border-blue-400" />
+                          className={cn("w-full h-9 px-3 rounded-lg border text-[12px] font-mono focus:outline-none",
+                            customerDocTouched && customerDocument.trim() && cpfCnpjError(customerDocument) ? "border-rose-300 bg-rose-50/40 focus:border-rose-400" : "border-slate-200 focus:border-blue-400")} />
+                        {customerDocTouched && customerDocument.trim() && cpfCnpjError(customerDocument) && (
+                          <p className="mt-1 text-[11px] font-medium text-rose-600">{cpfCnpjError(customerDocument)} A nota não sai com número inválido.</p>
+                        )}
                       </div>
                     )}
 
@@ -4342,7 +4351,12 @@ export default function PDV() {
                         <X size={18} className="text-rose-600 shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-[11px] font-semibold text-rose-700">Falha na emissão</p>
-                          <p className="text-[11px] text-rose-500 font-medium truncate">{nfceInvoice.rejection_reason || "Erro desconhecido"}</p>
+                          <p className={cn("text-[11px] text-rose-500 font-medium", !isNfceDocumentProblem(nfceInvoice) && "truncate")}>{nfceInvoice.rejection_reason || "Erro desconhecido"}</p>
+                          {isNfceDocumentProblem(nfceInvoice) && (
+                            <Button variant="primary" size="sm" className="mt-2" onClick={() => setFixDocOpen(true)} iconLeft={<Pencil size={12} />}>
+                              Corrigir CPF/CNPJ
+                            </Button>
+                          )}
                         </div>
                         <Button variant="danger" size="lg" className="shrink-0" onClick={handleRetryNfce} disabled={nfceRetrying} loading={nfceRetrying}
                           iconLeft={<RefreshCw size={13} />}>
@@ -4364,6 +4378,17 @@ export default function PDV() {
           </>
         )}
       </AnimatePresence>
+
+      {/* CPF/CNPJ da NFC-e recusada: corrige e reemite sem refazer a venda (acima do recibo, que fica em z-[401]) */}
+      <NfceDocumentModal
+        open={fixDocOpen}
+        orderId={completedSale?.orderId ?? null}
+        reason={nfceInvoice?.rejection_reason}
+        token={token}
+        zIndex={700}
+        onClose={() => setFixDocOpen(false)}
+        onSaved={() => handleRetryNfce()}
+      />
 
       {/* ── SERVICES MODAL ─────────────────────────────────────────────────── */}
       <AnimatePresence>
