@@ -3,11 +3,11 @@ import CameraScanButton from "../../components/CameraScanButton";
 import {
   Plus, Edit2, Trash2, Image as ImageIcon, Package,
   TrendingUp, LayoutGrid, List, Tag, AlertTriangle,
-  Star, Copy, FileUp, History, ArrowRight, Loader2, FileCode, HelpCircle, Download, FileSpreadsheet, FileText, ChevronDown,
+  Star, Copy, FileUp, History, ArrowRight, Loader2, FileCode, HelpCircle, Download, FileSpreadsheet, FileText, ChevronDown, Truck,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "../../lib/utils";
-import { Product, Category } from "../../types";
+import { Product, Category, Supplier } from "../../types";
 import { EmptyState, LoadingState } from "../../components/layout/EmptyState";
 import StatsGrid from "../../components/ui/StatsGrid";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
@@ -49,6 +49,7 @@ export default function Inventory() {
   const sheetInputRef = useRef<HTMLInputElement>(null);
   const [sheetPreview, setSheetPreview] = useState<{ file: File; rows: SheetPreviewRow[]; errors: { row: number; message: string }[] } | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [taxRegime, setTaxRegime] = useState<string>("simples_nacional");
   // Loja vende por encomenda/sem controle de estoque (Settings > Controle de
   // Caixa) — quando ligado, suprime cards/filtros de "Estoque Crítico" porque
@@ -69,6 +70,7 @@ export default function Inventory() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [filterCategory, setFilterCategory] = useState<number | "">("");
+  const [filterSupplier, setFilterSupplier] = useState<number | "">("");
   const [filterStatus, setFilterStatus] = useState<StatusFilter>("all");
   const [filterLowStock, setFilterLowStock] = useState(false);
 
@@ -105,14 +107,18 @@ export default function Inventory() {
 
   const fetchInventory = async () => {
     try {
-      const [pRes, cRes, tRes] = await Promise.all([
+      const [pRes, cRes, tRes, sData] = await Promise.all([
         fetch("/api/products", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }),
         fetch("/api/categories", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }),
         fetch("/api/tenant", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }),
+        // Fornecedores só alimentam o campo/filtro: se falhar (ex.: usuário sem acesso à tela), o catálogo segue normal.
+        fetch("/api/suppliers", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } })
+          .then((r) => (r.ok ? r.json() : [])).catch(() => []),
       ]);
       const [pData, cData, tData] = await Promise.all([pRes.json(), cRes.json(), tRes.json()]);
       setProducts(Array.isArray(pData) ? pData : []);
       setCategories(Array.isArray(cData) ? cData : []);
+      setSuppliers(Array.isArray(sData) ? sData : []);
       if (tData?.tax_regime) setTaxRegime(tData.tax_regime);
       setSellWithoutStockControl(!!tData?.sell_without_stock_control);
     } catch { /* noop */ }
@@ -481,8 +487,9 @@ export default function Inventory() {
   const filteredProducts = [...products]
     .filter(p => {
       if (p.type !== "sale") return false;
-      if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !(p.sku?.toLowerCase().includes(searchTerm.toLowerCase())) && !((p.barcode ?? "").toLowerCase().includes(searchTerm.toLowerCase()))) return false;
+      if (searchTerm && !p.name.toLowerCase().includes(searchTerm.toLowerCase()) && !(p.sku?.toLowerCase().includes(searchTerm.toLowerCase())) && !((p.barcode ?? "").toLowerCase().includes(searchTerm.toLowerCase())) && !((p.supplier_name ?? "").toLowerCase().includes(searchTerm.toLowerCase()))) return false;
       if (filterCategory && p.category_id !== filterCategory) return false;
+      if (filterSupplier && p.supplier_id !== filterSupplier) return false;
       if (filterStatus === "active" && !p.is_active) return false;
       if (filterStatus === "inactive" && p.is_active) return false;
       if (filterLowStock && !sellWithoutStockControl && !isLowStock(p)) return false;
@@ -536,6 +543,7 @@ export default function Inventory() {
           onImagesChange={setEditingImages}
           categories={categories}
           onCategoryCreated={(category) => setCategories((prev) => [...prev, category])}
+          suppliers={suppliers}
           taxRegime={taxRegime}
           saving={saving}
           onSave={handleSave}
@@ -591,6 +599,12 @@ export default function Inventory() {
       header: "Categoria",
       render: (p) => p.category_name
         ? <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1"><Tag size={10} />{p.category_name}</span>
+        : <span className="text-[11px] text-slate-300">—</span>,
+    },
+    {
+      header: "Fornecedor",
+      render: (p) => p.supplier_name
+        ? <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1 max-w-[140px]" title={p.supplier_name}><Truck size={10} className="shrink-0" /><span className="truncate">{p.supplier_name}</span></span>
         : <span className="text-[11px] text-slate-300">—</span>,
     },
     {
@@ -655,6 +669,7 @@ export default function Inventory() {
         </div>
         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
           {p.category_name && <span className="text-[11px] text-slate-400 font-medium">{p.category_name}</span>}
+          {p.supplier_name && <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1"><Truck size={10} />{p.supplier_name}</span>}
           {p.is_featured && <Badge color="warning" pill>★ Destaque</Badge>}
           {p.discount_price && <Badge color="danger" pill>PROMO</Badge>}
         </div>
@@ -799,7 +814,7 @@ export default function Inventory() {
             <FilterLineItem grow minWidth={200}>
               <FilterLineSearch
                 id="catalog-search-input"
-                placeholder="Buscar por nome, SKU ou código de barras..."
+                placeholder="Buscar por nome, SKU, código de barras ou fornecedor..."
                 value={searchTerm}
                 onChange={(v) => { setSearchTerm(v); setCurrentPage(1); }}
               />
@@ -814,6 +829,15 @@ export default function Inventory() {
                 {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
             </FilterLineItem>
+            {suppliers.length > 0 && (
+              <FilterLineItem>
+                <Select size="sm" aria-label="Filtrar por fornecedor" value={filterSupplier}
+                  onChange={e => { setFilterSupplier(e.target.value === "" ? "" : Number(e.target.value)); setCurrentPage(1); }}>
+                  <option value="">Todos fornecedores</option>
+                  {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </Select>
+              </FilterLineItem>
+            )}
             <FilterLineSegmented<StatusFilter>
               size="sm"
               value={filterStatus}
@@ -905,6 +929,7 @@ export default function Inventory() {
                     <div className="p-3 space-y-1">
                       <p className="text-xs font-medium text-slate-900 leading-tight line-clamp-2">{p.name}</p>
                       <p className="text-[11px] font-mono text-slate-400 truncate">{displaySku(p)}</p>
+                      {p.supplier_name && <p className="text-[11px] text-slate-400 truncate flex items-center gap-1" title={p.supplier_name}><Truck size={10} className="shrink-0" />{p.supplier_name}</p>}
                       <div className="flex items-center justify-between pt-1">
                         <span className="text-[13px] font-medium font-mono text-blue-600">R$ {Number(p.discount_price || p.price).toFixed(2)}</span>
                         <Badge color={isLowStock(p) ? "danger" : "success"} pill>

@@ -268,6 +268,8 @@ export interface Product {
   tenant_id: number;
   category_id?: number;
   category_name?: string;
+  supplier_id?: number | null;
+  supplier_name?: string | null;
   sku?: string;
   barcode?: string;
   name: string;

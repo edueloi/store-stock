@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "../../lib/utils";
-import { Product, Category } from "../../types";
+import { Product, Category, Supplier } from "../../types";
 import {
   Button, IconButton, Input, Select, Textarea, Switch, Tabs, SectionTitle, ContentCard, PanelCard, Badge, FilterLineSegmented, useToast,
 } from "../../components/ui";
@@ -287,6 +287,8 @@ export interface ProductFormProps {
   onImagesChange: (imgs: string[]) => void;
   categories: Category[];
   onCategoryCreated: (category: Category) => void;
+  /** Fornecedores cadastrados na loja (tela Fornecedores) — alimenta o campo "Fornecedor". */
+  suppliers: Supplier[];
   taxRegime: string;
   saving: boolean;
   onSave: () => void;
@@ -334,7 +336,7 @@ function OptionCard({ label, description, checked, onChange }: { label: string; 
 
 export default function ProductForm({
   product: editingProduct, onProductChange: setEditingProduct, images: editingImages, onImagesChange: setEditingImages,
-  categories, onCategoryCreated, taxRegime, saving, onSave, onCancel,
+  categories, onCategoryCreated, suppliers, taxRegime, saving, onSave, onCancel,
 }: ProductFormProps) {
   const toast = useToast();
   const [productModalTab, setProductModalTab] = useState<ProductModalTab>("identificacao");
@@ -654,6 +656,19 @@ export default function ProductForm({
                           </div>
                         )}
                       </div>
+                      <Select label="Fornecedor"
+                        hint={suppliers.length === 0 && !editingProduct?.supplier_id
+                          ? "Nenhum fornecedor cadastrado ainda. Cadastre em Fornecedores no menu."
+                          : "De quem você compra este produto. Só aparece para você, não na loja online."}
+                        value={editingProduct?.supplier_id || ""}
+                        onChange={e => setEditingProduct(prev => ({ ...prev!, supplier_id: e.target.value ? Number(e.target.value) : null }))}>
+                        <option value="">Sem fornecedor</option>
+                        {/* mantém o fornecedor atual visível mesmo que a lista não o traga (ex.: sem permissão em Fornecedores) */}
+                        {editingProduct?.supplier_id && !suppliers.some(s => s.id === editingProduct.supplier_id) && (
+                          <option value={editingProduct.supplier_id}>{editingProduct.supplier_name || `Fornecedor #${editingProduct.supplier_id}`}</option>
+                        )}
+                        {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </Select>
                       <Input label="Data de Validade" type="date"
                         value={(editingProduct?.expiry_date || "").slice(0, 10)}
                         onChange={e => setEditingProduct(prev => ({ ...prev!, expiry_date: e.target.value }))} />

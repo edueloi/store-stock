@@ -456,6 +456,9 @@ model Product {
   id             Int       @id @default(autoincrement())
   tenant_id      Int
   category_id    Int?
+  // Fornecedor do produto (cadastro em Fornecedores). Informativo: aparece no catálogo e na planilha;
+  // se o fornecedor for excluído, o produto só perde o vínculo (SetNull).
+  supplier_id    Int?
   name           String
   sku            String?
   barcode        String?
@@ -531,6 +534,7 @@ model Product {
 
   tenant              Tenant             @relation(fields: [tenant_id], references: [id])
   category            Category?          @relation(fields: [category_id], references: [id])
+  supplier            Supplier?          @relation(fields: [supplier_id], references: [id], onDelete: SetNull)
   order_items         OrderItem[]
   stock_movements     StockMovement[]
   history             ProductHistory[]
@@ -538,6 +542,7 @@ model Product {
   consignment_items   ConsignmentItem[]
   held_sale_items     HeldSaleItem[]
 
+  @@index([supplier_id])
   @@map("products")
 }
 
@@ -1518,7 +1523,8 @@ model Supplier {
   created_at     DateTime @default(now())
   updated_at     DateTime @updatedAt
 
-  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  tenant   Tenant    @relation(fields: [tenant_id], references: [id])
+  products Product[]
 
   @@map("suppliers")
 }

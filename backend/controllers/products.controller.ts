@@ -178,6 +178,17 @@ async function normalizeProductInput(rest: Record<string, any>, tenantId: number
       rest.category_id = id;
     }
   }
+
+  // 8) fornecedor (opcional) precisa existir nesta loja; vazio/0 = sem fornecedor
+  if ("supplier_id" in rest) {
+    const id = Number(rest.supplier_id);
+    if (!rest.supplier_id || !Number.isInteger(id) || id <= 0) rest.supplier_id = null;
+    else {
+      const sup = await prisma.supplier.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } });
+      if (!sup) throw new ProductInputError("Fornecedor inválido ou removido. Escolha o fornecedor de novo.");
+      rest.supplier_id = id;
+    }
+  }
 }
 
 // Erros do banco (Prisma) → mensagem clara em português.
@@ -186,7 +197,7 @@ function productDbErrorMessage(e: unknown, fallback: string): string {
   const code = (e as { code?: string })?.code;
   if (code === "P2000") return "Algum campo está com texto grande demais. Confira NCM (8 dígitos), CEST (7), CFOP (4) e a unidade de medida.";
   if (code === "P2002") return "Já existe um produto com esse código (SKU/código de barras).";
-  if (code === "P2003") return "Categoria ou vínculo inválido. Escolha a categoria de novo.";
+  if (code === "P2003") return "Categoria, fornecedor ou vínculo inválido. Escolha de novo.";
   if (code === "P2025") return "Produto não encontrado.";
   if (e instanceof Prisma.PrismaClientValidationError) return "Algum campo do produto está com valor inválido. Confira preços, estoque e datas.";
   return fallback;
@@ -273,14 +284,14 @@ export async function listProducts(req: Request, res: Response) {
         prisma.product.count({ where }),
         prisma.product.findMany({
           where,
-          include: { category: { select: { name: true } } },
+          include: { category: { select: { name: true } }, supplier: { select: { name: true } } },
           orderBy: [{ name: "asc" }, { id: "asc" }],
           skip: (page - 1) * limit,
           take: limit,
         }),
       ]);
       res.json({
-        items: rows.map((product) => ({ ...product, category_name: product.category?.name ?? null })),
+        items: rows.map(({ supplier, ...product }) => ({ ...product, category_name: product.category?.name ?? null, supplier_name: supplier?.name ?? null })),
         total,
         page,
         limit,
@@ -298,13 +309,17 @@ export async function listProducts(req: Request, res: Response) {
         category: {
           select: { name: true },
         },
+        supplier: {
+          select: { name: true },
+        },
       },
     });
 
     res.json(
-      products.map((product) => ({
+      products.map(({ supplier, ...product }) => ({
         ...product,
         category_name: product.category?.name ?? null,
+        supplier_name: supplier?.name ?? null,
       }))
     );
   } catch {
@@ -318,13 +333,14 @@ export async function getProduct(req: Request, res: Response) {
     const tenantId = getTenantId(req);
     const product = await prisma.product.findFirst({
       where: { id, tenant_id: tenantId },
-      include: { category: { select: { name: true } } },
+      include: { category: { select: { name: true } }, supplier: { select: { name: true } } },
     });
     if (!product) {
       res.status(404).json({ error: "Product not found" });
       return;
     }
-    res.json({ ...product, category_name: product.category?.name ?? null });
+    const { supplier, ...rest } = product;
+    res.json({ ...rest, category_name: product.category?.name ?? null, supplier_name: supplier?.name ?? null });
   } catch {
     res.status(500).json({ error: "Failed to fetch product" });
   }
@@ -336,13 +352,14 @@ export async function getProductByBarcode(req: Request, res: Response) {
     const tenantId = getTenantId(req);
     const product = await prisma.product.findFirst({
       where: { barcode: code, tenant_id: tenantId },
-      include: { category: { select: { name: true } } },
+      include: { category: { select: { name: true } }, supplier: { select: { name: true } } },
     });
     if (!product) {
       res.status(404).json({ error: "Product not found" });
       return;
     }
-    res.json({ ...product, category_name: product.category?.name ?? null });
+    const { supplier, ...rest } = product;
+    res.json({ ...rest, category_name: product.category?.name ?? null, supplier_name: supplier?.name ?? null });
   } catch {
     res.status(500).json({ error: "Failed to fetch product" });
   }
@@ -694,7 +711,7 @@ export async function exportProducts(req: Request, res: Response) {
     const format = String(req.query.format ?? "xlsx").toLowerCase() === "csv" ? "csv" : "xlsx";
     const products = await prisma.product.findMany({
       where: { tenant_id: tenantId },
-      include: { category: { select: { name: true } } },
+      include: { category: { select: { name: true } }, supplier: { select: { name: true } } },
       orderBy: { name: "asc" },
     });
 
@@ -721,7 +738,7 @@ export async function exportProducts(req: Request, res: Response) {
     const produtos = addSheet(
       "Produtos",
       [
-        ["Código", 9], ["Nome", 38], ["SKU", 18], ["Código de barras", 16], ["Categoria", 20], ["Tipo", 10],
+        ["Código", 9], ["Nome", 38], ["SKU", 18], ["Código de barras", 16], ["Categoria", 20], ["Fornecedor", 24], ["Tipo", 10],
         ["Descrição", 40], ["Preço de venda", 13], ["Preço promocional", 13], ["Custo", 11], ["Margem %", 10],
         ["Desconto máx. PDV %", 12], ["Estoque", 9], ["Estoque mínimo", 10], ["Controla estoque", 11],
         ["Unidade de venda", 14], ["Preço por medida", 13], ["Unidade de medida", 11], ["Estoque (medida)", 12],
@@ -732,7 +749,7 @@ export async function exportProducts(req: Request, res: Response) {
       products.map((p) => {
         const price = Number(p.price), cost = Number(p.cost_price);
         return [
-          p.id, p.name, p.sku ?? "", p.barcode ?? "", p.category?.name ?? "", TYPE_LABEL[p.type] ?? p.type,
+          p.id, p.name, p.sku ?? "", p.barcode ?? "", p.category?.name ?? "", p.supplier?.name ?? "", TYPE_LABEL[p.type] ?? p.type,
           p.description ?? "", price, num(p.discount_price), cost, cost > 0 && price > 0 ? Math.round(((price - cost) / cost) * 1000) / 10 : "",
           num(p.max_discount_pct), p.stock_quantity, p.min_stock, yesNo(p.track_stock),
           SALE_UNIT_LABEL[p.sale_unit] ?? p.sale_unit, num(p.price_per_measure), p.measure_unit ?? "", num(p.measure_stock_quantity),
@@ -742,7 +759,8 @@ export async function exportProducts(req: Request, res: Response) {
         ];
       }),
     );
-    for (const col of [8, 9, 10, 17]) produtos.getColumn(col).numFmt = '"R$" #,##0.00';
+    // colunas de moeda: Preço de venda, Preço promocional, Custo e Preço por medida (contadas da 1ª, com "Fornecedor" na 6ª)
+    for (const col of [9, 10, 11, 18]) produtos.getColumn(col).numFmt = '"R$" #,##0.00';
 
     addSheet(
       "Fiscal",
