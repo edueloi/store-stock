@@ -198,6 +198,7 @@ model Tenant {
   pet_appointments       PetAppointment[]
 
   @@map("tenants")
+  store_events StoreEvent[]
 }
 
 // Credenciais de checkout da própria loja. Cada registro pertence a somente um
@@ -2730,4 +2731,24 @@ model PetAppointment {
   @@index([patient_id])
   @@index([service_id])
   @@map("pet_appointments")
+}
+
+/// Eventos anonimos da vitrine publica (visitas, produtos vistos, cliques no WhatsApp).
+/// Sem dados pessoais: visitor_id e um codigo aleatorio guardado no navegador.
+model StoreEvent {
+  id         Int      @id @default(autoincrement())
+  tenant_id  Int
+  type       String   @db.VarChar(24) // view | product_view | whatsapp_click | add_to_cart
+  product_id Int?
+  path       String?  @db.VarChar(191)
+  source     String?  @db.VarChar(24) // direto | google | instagram | facebook | whatsapp | tiktok | outros
+  visitor_id String?  @db.VarChar(40)
+  created_at DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, created_at])
+  @@index([tenant_id, type, created_at])
+  @@index([tenant_id, product_id, type])
+  @@map("store_events")
 }

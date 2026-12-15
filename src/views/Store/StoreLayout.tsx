@@ -34,7 +34,8 @@ import { Tenant, Product, Category } from "../../types";
 import WhatsAppWidget from "../../components/store/WhatsAppWidget";
 import StoreBenefits from "../../components/store/StoreBenefits";
 import SearchBar from "../../components/layout/SearchBar";
-import { buildStorePath, resolveStoreSlug } from "./store-routing";
+import { buildStorePath, parseProductIdFromRoute, resolveStoreSlug } from "./store-routing";
+import { trackStoreEvent } from "../../lib/storeTracking";
 import { getVariationImages } from "../../utils/variationImages";
 import { availableUnits, storeTracksStock } from "../../utils/storeStock";
 import { isPriceHidden } from "../../lib/storePrice";
@@ -576,6 +577,39 @@ function StoreLayoutInner() {
     });
   }, [storeSlug]);
 
+  // Visitas e cliques da vitrine (painel "Visitas" em Minha Loja). Anonimo e silencioso.
+  const trackedTenantId = storeData?.tenant.id;
+  useEffect(() => {
+    if (!trackedTenantId) return;
+    trackStoreEvent(trackedTenantId, "view", { path: location.pathname });
+    const productSegment = location.pathname.match(/\/produto\/([^/]+)/)?.[1];
+    const productId = parseProductIdFromRoute(productSegment);
+    if (productId) trackStoreEvent(trackedTenantId, "product_view", { productId, path: location.pathname });
+  }, [trackedTenantId, location.pathname]);
+  useEffect(() => {
+    if (!trackedTenantId) return;
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      const href = link?.getAttribute("href") || "";
+      if (/^https?:\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)\//i.test(href)) {
+        trackStoreEvent(trackedTenantId, "whatsapp_click");
+      }
+    };
+    document.addEventListener("click", onClick, true);
+    // O botao flutuante, o fechamento do carrinho e alguns temas abrem o WhatsApp por window.open (nao por link).
+    const originalOpen = window.open;
+    window.open = function (this: Window, url?: string | URL, ...rest: any[]) {
+      if (/^https?:\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)\//i.test(String(url ?? ""))) {
+        trackStoreEvent(trackedTenantId, "whatsapp_click");
+      }
+      return originalOpen.call(this, url as any, ...(rest as []));
+    } as typeof window.open;
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.open = originalOpen;
+    };
+  }, [trackedTenantId]);
+
   const cartRef = useRef(cart);
   cartRef.current = cart;
   const [hydratedCartTenant, setHydratedCartTenant] = useState<number | null>(null);
@@ -640,6 +674,7 @@ function StoreLayoutInner() {
       : [...prev, { ...productForCart, quantity: 1, cartItemId, selectedOptions: options, variationLabel }];
     cartRef.current = nextCart;
     setCart(nextCart);
+    if (storeData) trackStoreEvent(storeData.tenant.id, "add_to_cart", { productId: product.id });
     setIsCartOpen(true);
   };
 

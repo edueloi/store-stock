@@ -8,6 +8,7 @@ import {
   ClipboardList,
   CircleDollarSign,
   ExternalLink,
+  Eye,
   Image,
   LayoutDashboard,
   Loader2,
@@ -30,8 +31,9 @@ import {
 import { cn } from "../../lib/utils";
 import type { Tenant } from "../../types";
 import OrderShippingLabel from "../../components/orders/OrderShippingLabel";
+import StoreTrafficPanel from "./StoreTrafficPanel";
 
-type Tab = "visao" | "vendas" | "faturamento" | "configurar";
+type Tab = "visao" | "visitas" | "vendas" | "faturamento" | "configurar";
 type StoreData = {
   summary: {
     orders: number;
@@ -106,6 +108,7 @@ const deliveryLabel: Record<string, string> = {
 
 const MINHA_LOJA_TABS = [
   { id: "visao", label: "Visão geral", icon: LayoutDashboard },
+  { id: "visitas", label: "Visitas", icon: Eye },
   { id: "vendas", label: "Vendas online", icon: ShoppingCart },
   { id: "faturamento", label: "Faturamento", icon: BarChart3 },
   { id: "configurar", label: "Configurar loja", icon: Settings2 },
@@ -313,6 +316,8 @@ export default function MinhaLoja() {
                   </PanelCard>
                 </div>
               )}
+
+              {tab === "visitas" && <StoreTrafficPanel />}
 
               {tab === "configurar" && (
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

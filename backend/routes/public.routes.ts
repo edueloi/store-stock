@@ -4,11 +4,13 @@ import { checkout, getPublicCheckoutOptions, getPublicStore, lookupPublicCompany
 import { createQuoteRequest, getQuoteRequestCatalog } from "../controllers/quote-request.controller";
 import { approveQuoteByToken, getQuoteByApprovalToken } from "../controllers/quote-approval.controller";
 import { completeStoreCheckout, storeCheckoutDetails, storeCheckoutReceipt, storePostalAddress, limitStoreCheckout } from "../controllers/store-checkout.controller";
+import { limitStoreTrack, trackStoreEvent } from "../controllers/store-traffic.controller";
 
 const router = Router();
 
 router.get("/store", getPublicStore);
 router.get("/store/:slug", getPublicStore);
+router.post("/track", limitStoreTrack, trackStoreEvent);
 router.post("/checkout", checkout);
 router.post("/store-checkout", limitStoreCheckout, completeStoreCheckout);
 router.post("/store-checkout/details", limitStoreCheckout, storeCheckoutDetails);
