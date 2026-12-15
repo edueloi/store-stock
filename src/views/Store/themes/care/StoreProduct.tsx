@@ -4,6 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Heart, MessageCircle, Minus, Pa
 import StoreSEO from "../../../../components/store/StoreSEO";
 import { StoreButton } from "../../../../components/store/StoreButton";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { pageUrl, priceOf, useBuy, useShop, whatsappLink } from "./core";
 import { ProductCard } from "./parts";
@@ -90,6 +91,7 @@ export default function StoreProduct() {
             {price.old && <s>{price.old}</s>}
             {price.saving && <em>Economia de {price.saving}</em>}
           </div>
+          <PaymentHints product={product} tenant={tenant} />
           <StockAvailability product={product} tenant={tenant} selected={buy.ready ? buy.selected : undefined} className="ca-stock" />
 
           {buy.choices.map((c) => (

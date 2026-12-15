@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Heart, ListPlus, MessageCircle, Minus, Package, Plus } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { getVariationImages } from "../../../../utils/variationImages";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { money, priceOf, productImage, useBuy, useShop, waLink } from "./lib";
@@ -71,6 +72,7 @@ export default function StoreProduct() {
               <div className="op-bigprice">
                 {hidden ? <b style={{ fontSize: 26 }}>Valor a confirmar</b> : (<><b>{money(current)}</b>{discounted && <s>{money(full)}</s>}</>)}
               </div>
+              <PaymentHints product={product} tenant={tenant} />
               {buy.choices.map((g) => (
                 <fieldset key={g.name} className="op-fs">
                   <legend>{g.name}<small>obrigatório</small></legend>

@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { Check, Image as ImageIcon, MessageCircle, Minus, Plus, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { StoreButton } from "../../../../components/store/StoreButton";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { priceOf, usePurchase, useShop, whatsappHref } from "./kit";
@@ -63,6 +64,7 @@ export default function StoreProduct() {
             <span className="au-kicker">{cat?.name || "Produto"}{product.sku ? ` · ${product.sku}` : ""}</span>
             <h1>{product.name}</h1>
             <Price product={product} big />
+            <PaymentHints product={product} tenant={tenant} />
             <div className="au-stock"><StockAvailability product={product} tenant={tenant} selected={ready && choices.length ? selected : undefined} /></div>
             {product.description && <p className="au-desc">{product.description}</p>}
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import StoreSEO from "../../../../components/store/StoreSEO";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { useKit, useBuy, priceInfo, productImage, optionGroups } from "../street/kit";
 import type { Product } from "../../../../types";
 import "./styles.css";
@@ -154,7 +155,10 @@ export default function StoreProduct() {
 
             <div className="rua-detail-price">{prices.now}</div>
 
-            {!hidden && (
+            <PaymentHints product={product} tenant={tenant} />
+
+            {/* texto antigo fixo: só enquanto a loja não configura o parcelamento real (PaymentHints acima) */}
+            {!hidden && !(Number(tenant.policies?.storefront?.max_installments) > 1) && (
               <div className="rua-installments">
                 ou até 3x de{" "}
                 {(Number(product.discount_price || product.price) / 3).toLocaleString("pt-BR", {

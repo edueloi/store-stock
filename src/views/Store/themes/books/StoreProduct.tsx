@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, Check, Minus, Plus, ShoppingBag } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { priceInfo, useBuy, useKit, whatsappLink } from "./kit";
 import { BookCard } from "./parts";
@@ -80,6 +81,7 @@ function Details({ product }: { product: Product }) {
             {price.old && <s>{price.old}</s>}
             {price.off && <span className="bk-badge bk-badge-inline">Oferta</span>}
           </div>
+          <PaymentHints product={product} tenant={tenant} />
 
           <StockAvailability product={product} tenant={tenant} selected={b.ready ? b.selected : undefined} />
 

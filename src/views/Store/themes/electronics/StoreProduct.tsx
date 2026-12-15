@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { AlertCircle, Check, Heart, Minus, MessageCircle, Package, Plus, RefreshCcw, Share2, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { getVariationImages } from "../../../../utils/variationImages";
 import { Card, Empty, installmentText } from "./parts";
@@ -138,6 +139,7 @@ export default function StoreProduct() {
                     {inst && <p className="elx-inst-big">{inst}</p>}
                   </>
                 )}
+                <PaymentHints product={product} tenant={tenant} />
                 <StockAvailability product={product} tenant={tenant} selected={ready ? picked : undefined} />
               </div>
 

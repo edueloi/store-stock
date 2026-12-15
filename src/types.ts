@@ -67,6 +67,14 @@ export interface StorePolicies {
     show_whatsapp_widget?: boolean;
     /** Mantém os preços internos no sistema, mas os oculta na vitrine pública. */
     hide_prices?: boolean;
+    /** Desconto (%) para pagar no Pix: a vitrine mostra "R$ X no Pix" no produto. 0/vazio = não mostra. */
+    pix_discount_pct?: number;
+    /** Parcelamento sem juros no cartão: até quantas vezes. 0/1/vazio = não mostra. */
+    max_installments?: number;
+    /** Valor mínimo de cada parcela (R$), para não oferecer "10x de R$ 2,00". Padrão 5. */
+    min_installment_value?: number;
+    /** Faixa de benefícios no fim da home (até 4). Vazio = não mostra. */
+    benefits?: StoreBenefit[];
     /** E-mails da fábrica/equipe que recebem o PDF das solicitações de encomenda. */
     order_notification_emails?: string;
     /** Instruções publicadas pela loja, exibidas antes de confirmar a compra. */
@@ -86,6 +94,19 @@ export interface StorePolicies {
       cep_zones?: Array<{ name: string; from: string; to: string; fee?: number }>;
     };
   };
+}
+
+/** Configurações da vitrine (`tenant.policies.storefront`). */
+export type TenantStorefrontSettings = NonNullable<NonNullable<Tenant["policies"]>["storefront"]>;
+
+/** Ícones disponíveis na faixa de benefícios da vitrine. */
+export type StoreBenefitIcon = "truck" | "percent" | "shield" | "refresh" | "gift" | "clock";
+
+/** Um item da faixa de benefícios da vitrine (ex.: "Troca facilitada" / "Em até 7 dias"). */
+export interface StoreBenefit {
+  icon?: StoreBenefitIcon;
+  title: string;
+  text?: string;
 }
 
 /** Textos e visibilidade das seções do modelo Vitra, salvos por loja. */

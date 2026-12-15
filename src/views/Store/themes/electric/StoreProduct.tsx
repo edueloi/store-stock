@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Check, ChevronLeft, ChevronRight, Heart, MessageCircle, Minus, Package, Plus, Share2, ShoppingCart } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { useStore } from "../../StoreLayout";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { getVariationImages } from "../../../../utils/variationImages";
@@ -166,6 +167,7 @@ export default function StoreProduct() {
             <p className="ep-buy-code">Código <b>{product.sku || `#${product.id}`}</b></p>
             <h1>{product.name}</h1>
             <PriceBlock product={product} big />
+            <PaymentHints product={product} tenant={tenant} />
             {!hidden && product.discount_price != null && <p className="ep-save">Economia de {money(Number(product.price) - price)}</p>}
 
             <div ref={optionsRef} className="ep-opts">

@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { Heart, MessageCircle, Minus, Package, Plus, Share2, ShoppingBasket } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { StoreButton } from "../../../../components/store/StoreButton";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { pageUrl, priceOf, useBuy, useShop, whatsappLink } from "./core";
@@ -68,6 +69,7 @@ export default function StoreProduct() {
             {price.old && <s>{price.old}</s>}
             {price.saving && <em>você economiza {price.saving}</em>}
           </p>
+          <PaymentHints product={product} tenant={tenant} />
           {product.description && <p className="or-desc">{product.description}</p>}
           <StockAvailability product={product} tenant={tenant} selected={buy.ready ? buy.selected : undefined} className="or-stock" />
 

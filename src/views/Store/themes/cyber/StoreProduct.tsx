@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Cpu, Minus, Plus, ShoppingCart } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { priceOf, usePurchase, useShop, whatsappHref } from "./kit";
 import { NeonCard, PriceTag } from "./parts";
@@ -64,6 +65,7 @@ export default function StoreProduct() {
             <span className="cy-tag">{cat?.name || "Produto"}</span>
             <h1>{product.name}</h1>
             <PriceTag product={product} big />
+            <PaymentHints product={product} tenant={tenant} />
             <div className="cy-stock"><StockAvailability product={product} tenant={tenant} selected={ready && choices.length ? selected : undefined} /></div>
 
             <table className="cy-specs">

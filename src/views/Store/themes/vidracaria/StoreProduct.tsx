@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CheckCircle2, Expand, MessageCircle, Ruler, X } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { useStore } from "../../StoreLayout";
 import { buildStorePath, parseProductIdFromRoute, resolveStoreSlug } from "../../store-routing";
 import { glassMeasureLabel, glassMeasurements } from "../../../../../shared/glassCatalog";
@@ -38,7 +39,7 @@ export default function StoreProduct() {
     <div className="vitra-container"><Link className="vitra-back" to={path("/catalogo")}><ArrowLeft size={14}/>Catálogo{category ? ` / ${category}` : ""}</Link>
       <div className="vitra-product-layout"><div className="vitra-product-gallery"><button className="vitra-gallery-main" type="button" disabled={!image} onClick={() => setZoom(true)} aria-label={`Ampliar foto de ${product.name}`}>{image ? <img src={image} alt={product.name}/> : <Ruler size={58}/>}<span><Expand size={15}/>Ver imagem</span></button>
         {images.length > 1 && <div className="vitra-gallery-thumbs" aria-label="Fotos do produto">{images.map((src,i) => <button type="button" aria-label={`Foto ${i + 1} de ${product.name}`} aria-pressed={active === i} key={src} onClick={() => setActive(i)}><img src={src} alt=""/></button>)}</div>}
-      </div><div className="vitra-product-config"><span className="vitra-eyebrow">{category || "Catálogo da loja"}</span><h1>{product.name}</h1>{quoteEnabled && <p className="vitra-product-lead">Selecione as opções deste produto e adicione ao seu projeto.</p>}<div className="vitra-product-reference"><strong>{hidden || !rate || rate < 0 ? "Sob consulta" : vitraMoney(rate)}</strong>{!hidden && rate > 0 && <span>por {glassMeasureLabel(product)}</span>}</div>
+      </div><div className="vitra-product-config"><span className="vitra-eyebrow">{category || "Catálogo da loja"}</span><h1>{product.name}</h1>{quoteEnabled && <p className="vitra-product-lead">Selecione as opções deste produto e adicione ao seu projeto.</p>}<div className="vitra-product-reference"><strong>{hidden || !rate || rate < 0 ? "Sob consulta" : vitraMoney(rate)}</strong>{!hidden && rate > 0 && <span>por {glassMeasureLabel(product)}</span>}</div><PaymentHints product={product} tenant={tenant}/>
         <PieceConfigurator key={product.id} item={{ ...product, price_hidden: !!hidden }} itemKey={`product:${product.id}`} allowNotes={quoteEnabled || measuredSale || !!hidden} label={quoteEnabled ? "Adicionar ao projeto" : measuredSale || hidden ? "Preparar consulta" : "Adicionar ao carrinho"} onAdd={piece => {
           setError("");
           if (quoteEnabled) {

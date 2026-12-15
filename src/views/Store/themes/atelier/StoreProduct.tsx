@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Check, Heart, MessageCircle, Minus, Plus, Share2 } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import Card from "./Card";
 import { hasDiscount, money, priceOf, useProductState } from "./kit";
 import "./styles.css";
@@ -80,6 +81,7 @@ export default function StoreProduct() {
                 {hasDiscount(product) && <s>{money(Number(product.price))}</s>}
               </p>
             )}
+            <PaymentHints product={product} tenant={tenant} />
             {product.description && <p className="atl-desc">{product.description}</p>}
 
             {s.groups.map((g) => (

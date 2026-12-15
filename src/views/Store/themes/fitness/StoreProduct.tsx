@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Check, ChevronLeft, ChevronRight, Minus, Plus, ShoppingBag } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import Card from "./Card";
 import { money, priceOf, useKit, useProductForm } from "./lib";
@@ -90,6 +91,7 @@ export default function StoreProduct() {
                 </>
               )}
             </div>
+            <PaymentHints product={product} tenant={tenant} />
 
             {f.choices.map((g) => (
               <div className="ft-opt" key={g.name} role="group" aria-label={g.name}>

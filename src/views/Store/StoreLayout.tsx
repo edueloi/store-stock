@@ -32,6 +32,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { cn } from "../../lib/utils";
 import { Tenant, Product, Category } from "../../types";
 import WhatsAppWidget from "../../components/store/WhatsAppWidget";
+import StoreBenefits from "../../components/store/StoreBenefits";
 import SearchBar from "../../components/layout/SearchBar";
 import { buildStorePath, resolveStoreSlug } from "./store-routing";
 import { getVariationImages } from "../../utils/variationImages";
@@ -1650,7 +1651,7 @@ function StoreLayoutInner() {
         <main ref={pageFxRef}>
           <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route index element={<StoreFront />} />
+              <Route index element={<><StoreFront /><StoreBenefits tenant={storeData.tenant} className={cn(style.bg, style.text)} /></>} />
               <Route path="catalogo" element={<StoreCatalog />} />
               <Route path="produto/:productId" element={<StoreProduct />} />
               <Route path="sobre" element={<StoreAbout />} />

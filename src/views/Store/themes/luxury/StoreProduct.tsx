@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown, Gem, Minus, Plus, ShoppingBag } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { StoreButton } from "../../../../components/store/StoreButton";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { priceInfo, useBuy, useKit, whatsappLink } from "./kit";
@@ -62,6 +63,7 @@ function Details({ product }: { product: Product }) {
             <strong>{hidden ? "Valor sob consulta" : price.now}</strong>
             {price.old && <s>{price.old}</s>}
           </div>
+          <PaymentHints product={product} tenant={tenant} />
           <StockAvailability product={product} tenant={tenant} selected={b.ready ? b.selected : undefined} />
           {b.groups.map((g) => (
             <fieldset key={g.name} className="lux-fieldset">

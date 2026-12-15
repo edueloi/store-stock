@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { Check, Leaf, Minus, Plus, Repeat, ShieldCheck, ShoppingBasket, Sprout, Truck } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { StoreButton } from "../../../../components/store/StoreButton";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { money, onSale, priceOf, useBuy, useKit } from "./kit";
@@ -54,6 +55,7 @@ export default function StoreProduct() {
               <Price product={product} big />
               {onSale(product) && !hidden && <span className="garden-save">Economia de {money(Number(product.price) - priceOf(product))}</span>}
             </div>
+            <PaymentHints product={product} tenant={tenant} />
             <StockAvailability product={product} tenant={tenant} selected={buy.selected} />
             {buy.choices.map((c) => (
               <fieldset key={c.name} className="garden-opt">

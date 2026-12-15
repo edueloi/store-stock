@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { MessageCircle, Minus, Package, Plus, ShieldCheck, ShoppingCart } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { productRouteSegment, parseProductIdFromRoute } from "../../store-routing";
 import { groupsOf, money, priceOf, usePurchase, useShop, whatsappHref } from "./kit";
 import { Price, TechCard } from "./parts";
@@ -62,6 +63,7 @@ export default function StoreProduct() {
             <span className="tp-kicker">{cat?.name || "Produto"}{product.sku ? ` · ${product.sku}` : ""}</span>
             <h1>{product.name}</h1>
             <Price product={product} big />
+            <PaymentHints product={product} tenant={tenant} />
             <div className="tp-stock"><StockAvailability product={product} tenant={tenant} selected={ready && choices.length ? selected : undefined} /></div>
 
             {choices.map((c) => (

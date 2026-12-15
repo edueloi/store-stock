@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Minus, Plus, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import { StoreButton } from "../../../../components/store/StoreButton";
 import { parseProductIdFromRoute } from "../../store-routing";
@@ -105,6 +106,7 @@ export default function StoreProduct() {
               {price.old && <s>{price.old}</s>}
               {lowStock && <span className="variety-low">Restam {units}</span>}
             </div>
+            <PaymentHints product={product} tenant={tenant} />
             {product.description && <p className="variety-desc">{product.description}</p>}
 
             {choices.map((choice) => (

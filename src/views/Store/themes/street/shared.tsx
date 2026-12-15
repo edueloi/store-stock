@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, CreditCard, Heart, Minus, Plus, RefreshCw, Search,
 import { gsap } from "gsap";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { StoreButton } from "../../../../components/store/StoreButton";
 import { availableUnits } from "../../../../utils/storeStock";
 import { parseProductIdFromRoute, productRouteSegment } from "../../store-routing";
@@ -223,6 +224,7 @@ function Details({ product, t }: { product: Product; t: Prefix }) {
             <strong>{hidden ? "Valor sob consulta" : price.now}</strong>
             {price.old && <s>{price.old}</s>}
           </div>
+          <PaymentHints product={product} tenant={tenant} />
           {product.description && <p className={`${t}-desc`}>{product.description}</p>}
 
           <StockAvailability product={product} tenant={tenant} selected={b.ready ? b.selected : undefined} />

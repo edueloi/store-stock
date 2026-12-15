@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Check, Heart, ImageOff, Minus, Plus, Share2, ShoppingBag } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import Card from "./Card";
 import { hasDiscount, money, priceOf, useProductState } from "./kit";
 import "./styles.css";
@@ -66,6 +67,7 @@ export default function StoreProduct() {
             ) : (
               <p className="pp-price-big">{hasDiscount(product) && <s>{money(Number(product.price))}</s>}{money(priceOf(product))}</p>
             )}
+            <PaymentHints product={product} tenant={tenant} />
             {product.description && <p className="pp-desc">{product.description}</p>}
 
             {s.groups.map((g) => (

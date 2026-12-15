@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Heart, Minus, PawPrint, Plus, ShoppingBag, Sparkles } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { detectAnimal } from "./animals";
 import Card from "./Card";
@@ -86,6 +87,7 @@ export default function StoreProduct() {
                 </>
               )}
             </div>
+            <PaymentHints product={product} tenant={tenant} />
             {product.description && <p className="pet-desc">{product.description}</p>}
 
             {f.choices.map((g) => (

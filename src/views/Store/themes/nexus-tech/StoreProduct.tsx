@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Check, ChevronLeft, ChevronRight, Heart, MessageCircle, Minus, Package, Plus, Share2, ShoppingBag } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { useStore } from "../../StoreLayout";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { getVariationImages } from "../../../../utils/variationImages";
@@ -155,6 +156,7 @@ export default function StoreProduct() {
             <h1>{product.name}</h1>
             {product.sku && <p className="nx-ref">Ref. {product.sku}</p>}
             <Price product={product} large />
+            <PaymentHints product={product} tenant={tenant} />
             {!hidden && product.discount_price != null && <p className="nx-save">Você economiza {money(Number(product.price) - price)}</p>}
 
             <div ref={optsRef} className="nx-opts">

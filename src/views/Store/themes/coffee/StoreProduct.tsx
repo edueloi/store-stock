@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Coffee, Minus, Plus, ShoppingBasket } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { priceInfo, useBuy, useKit, whatsappLink } from "./kit";
 import { ProductCard } from "./parts";
@@ -79,6 +80,7 @@ function Details({ product }: { product: Product }) {
             <strong>{hidden ? "Valor sob consulta" : price.now}</strong>
             {price.old && <s>{price.old}</s>}
           </div>
+          <PaymentHints product={product} tenant={tenant} />
           {product.description && <p className="cf-desc">{product.description}</p>}
 
           <StockAvailability product={product} tenant={tenant} selected={b.ready ? b.selected : undefined} />

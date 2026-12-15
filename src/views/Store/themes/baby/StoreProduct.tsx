@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { Check, Heart, Minus, Plus, ShoppingBag, MessageCircle } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { priceInfo, useBuy, useKit, whatsappLink } from "./kit";
 import { Cloud, GiftCard } from "./parts";
@@ -48,6 +49,7 @@ export default function StoreProduct() {
         <h1 id="bb-v2-product-title" className="bb-script">{product.name}</h1>
         {product.sku && <p className="bb-ref">Referência: {product.sku}</p>}
         <p className="bb-price bb-price-lg"><strong>{price.now}</strong>{price.old && <s>{price.old}</s>}</p>
+        <PaymentHints product={product} tenant={tenant} />
         {product.description && <p className="bb-desc">{product.description}</p>}
         {buy.groups.map(g => <fieldset key={g.name} className="bb-opts"><legend>{g.name} <small>{buy.selected[g.name] || "Selecione uma opção"}</small></legend>
           <div className="bb-opt-row">{g.values.map(v => <button type="button" key={v} className={`bb-opt ${buy.selected[g.name] === v ? "is-on" : ""}`} aria-pressed={buy.selected[g.name] === v} onClick={() => buy.setSelected(s => ({...s, [g.name]:v}))}>

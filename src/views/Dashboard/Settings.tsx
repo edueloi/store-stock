@@ -77,6 +77,7 @@ import A3CertificatePicker from "../../components/fiscal/A3CertificatePicker";
 import { CameraScannerPreference } from "../../components/CameraScanButton";
 import HeroSlidesEditor from "./HeroSlidesEditor";
 import VitraContentEditor from "./VitraContentEditor";
+import StorefrontPromoEditor from "./StorefrontPromoEditor";
 import { sanitizeStorefrontHeadings } from "../../../shared/storefrontHeadings";
 import { cn } from "../../lib/utils";
 import { useToast } from "../../components/ui/Toast";
@@ -4309,6 +4310,7 @@ export default function Settings({
                       <p className="text-xs text-slate-500">No Catálogo, edite cada produto → Catálogo virtual para definir descrição, especificações, entrega e instalação e se aceita medidas. As fotos ficam na galeria do produto; cores e espessuras ficam em Grades & Variações. As capas das categorias podem ser trocadas em Categorias.</p>
                       <HeroSlidesEditor title="Fotos de ambientes e projetos" description="Envie fotos reais da loja. O título e o subtítulo viram legendas na vitrine. Sem fotos aqui, a home destaca imagens dos produtos do catálogo." gallery slides={storefront.glass_gallery || []} autoplaySeconds={0} onChange={patch => setStorefront({ glass_gallery: patch.hero_slides || [] })}/>
                     </div>}
+                    <StorefrontPromoEditor storefront={storefront} onChange={setStorefront} />
                     <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                       <p className="text-xs font-semibold text-slate-800">
                         Textos da vitrine

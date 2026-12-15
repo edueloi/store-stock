@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Heart, MessageCircle, Minus, Plus, ShieldCheck, Share2, ShoppingBag, Truck, X, ZoomIn } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import Card from "./Card";
 import { discountPct, hasDiscount, money, parseSpecs, priceOf, useGadgetMotion, useProductState } from "./kit";
 import "./styles.css";
@@ -129,6 +130,7 @@ export default function StoreProduct() {
                 {off > 0 && <span className="gd-save">Você economiza {money(Number(product.price) - priceOf(product))}</span>}
               </div>
             )}
+            <PaymentHints product={product} tenant={tenant} />
 
             {s.groups.map((g) => (
               <fieldset key={g.name} className="gd-opt">

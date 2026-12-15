@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import Card from "./Card";
 import { hasDiscount, money, priceOf, useProductState } from "./kit";
 import "./styles.css";
@@ -51,6 +52,7 @@ export default function StoreProduct() {
           ) : (
             <p className="mn-prod-price">{money(priceOf(product))}{hasDiscount(product) && <s>{money(Number(product.price))}</s>}</p>
           )}
+          <PaymentHints product={product} tenant={tenant} />
           {product.description && <p className="mn-desc">{product.description}</p>}
 
           {s.groups.map((g) => (

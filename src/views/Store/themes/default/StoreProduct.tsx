@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { AlertCircle, Check, ChevronLeft, ChevronRight, Heart, Minus, MessageCircle, Package, Plus, Share2, ShoppingCart } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { getVariationImages } from "../../../../utils/variationImages";
 import { Card, Empty } from "./parts";
@@ -131,6 +132,7 @@ export default function StoreProduct() {
                   {info.hasDiscount && <em>{info.pct}% OFF</em>}
                 </p>
               )}
+              <PaymentHints product={product} tenant={tenant} />
               <StockAvailability product={product} tenant={tenant} selected={ready ? picked : undefined} />
             </div>
 

@@ -3,6 +3,7 @@ import { ChevronRight, Heart, MessageCircle, Minus, Package, Plus, Share2, Shopp
 import { StoreButton } from "../../../../components/store/StoreButton";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import { parseProductIdFromRoute } from "../../store-routing";
 import { pageUrl, priceOf, useBuy, useShop, whatsappLink } from "./core";
 import { Cross, ProductCard } from "./parts";
@@ -71,6 +72,7 @@ export default function StoreProduct() {
               {price.old && <s>{price.old}</s>}
               {price.saving && <em>Economize {price.saving}</em>}
             </div>
+            <PaymentHints product={product} tenant={tenant} />
             <span className="ph-pickup">Retirada na loja</span>
             <StockAvailability product={product} tenant={tenant} selected={buy.ready ? buy.selected : undefined} className="ph-stock" />
 

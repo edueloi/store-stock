@@ -1,0 +1,15 @@
+/* Preço no Pix / parcelas — neutro: herda fonte e cor do tema onde é colocado.
+   O valor usa a cor do texto (contraste garantido em tema claro e escuro); a cor de destaque da loja fica só no selo. */
+.sph { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 0.875rem; line-height: 1.35; }
+.sph p { margin: 0; }
+.sph-pix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sph-pix strong { font-weight: 700; color: currentColor; }
+.sph-card { opacity: 0.8; font-size: 0.8125rem; }
+.sph-card strong { font-weight: 600; }
+.sph-badge {
+  display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.02em;
+  color: currentColor;
+  background: color-mix(in srgb, var(--theme-accent, currentColor) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-accent, currentColor) 55%, transparent);
+}
+.sph-compact { margin: 2px 0 0; font-size: 0.75rem; }

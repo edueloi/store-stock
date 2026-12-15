@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Check, Heart, Minus, Package, Plus, Share2, ShoppingCart, Store, Truck } from "lucide-react";
 import StoreSEO from "../../../../components/store/StoreSEO";
 import StockAvailability from "../../../../components/store/StockAvailability";
+import PaymentHints from "../../../../components/store/PaymentHints";
 import Card from "./Card";
 import { hasDiscount, money, priceOf, useProductState } from "./kit";
 import "./styles.css";
@@ -82,6 +83,7 @@ export default function StoreProduct() {
                 <strong>{money(price)}</strong>
               </div>
             )}
+            <PaymentHints product={product} tenant={tenant} />
             <p className="hm-deliv">
               <span><Store size={14} aria-hidden="true" /> Retirada na loja</span>
               <span><Truck size={14} aria-hidden="true" /> {sf.shipping_status === "enabled" ? "Entrega disponível" : "Entrega sob consulta"}</span>
