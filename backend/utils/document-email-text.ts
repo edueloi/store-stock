@@ -2,6 +2,8 @@
 // NFS-e e crediário). Somente texto puro, formal e humanizado — funções puras, sem
 // acesso a banco ou rede, para facilitar testes e manter o tom em um único lugar.
 
+import { isMaterialsList, quoteDocumentLabel } from "../../shared/quoteDocument";
+
 export type StoreSignatureInput = {
   /** Nome de quem está enviando (usuário logado). */
   senderName?: string | null;
@@ -120,23 +122,25 @@ export function buildQuoteEmail(data: {
   total: unknown;
   validityDays?: number | null;
   notes?: string | null;
+  documentType?: string | null;
   signature: StoreSignatureInput;
 }): DocumentEmail {
   const number = padDocumentNumber(data.number);
   const storeName = clean(data.signature.storeName) || "Loja";
+  const list = isMaterialsList(data.documentType);
   const validity = Number(data.validityDays) > 0
-    ? ` O orçamento tem validade de ${data.validityDays} ${Number(data.validityDays) === 1 ? "dia" : "dias"}.`
+    ? ` ${list ? "A lista tem" : "O orçamento tem"} validade de ${data.validityDays} ${Number(data.validityDays) === 1 ? "dia" : "dias"}.`
     : "";
   const notes = clean(data.notes);
   return {
-    subject: `Orçamento nº ${number} — ${storeName}`,
+    subject: `${quoteDocumentLabel(data.documentType)} nº ${number} — ${storeName}`,
     text: compose({
       customerName: data.customerName,
       signature: data.signature,
       paragraphs: [
-        `Conforme solicitado, encaminhamos o orçamento nº ${number}, no valor total de ${formatBRL(data.total)}.${validity}`,
+        `Conforme solicitado, encaminhamos ${list ? "a lista de materiais" : "o orçamento"} nº ${number}, no valor total de ${formatBRL(data.total)}.${validity}`,
         notes ? `Observações:\n${notes}` : "",
-        `${CONTACT_INVITE(storeName)} Caso o orçamento esteja de acordo, ficamos no aguardo da sua confirmação para darmos andamento.`,
+        `${CONTACT_INVITE(storeName)} ${list ? "Caso a lista esteja de acordo" : "Caso o orçamento esteja de acordo"}, ficamos no aguardo da sua confirmação para darmos andamento.`,
       ],
     }),
   };

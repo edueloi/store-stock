@@ -89,7 +89,7 @@ export async function sendQuoteEmail(req: Request, res: Response) {
 
   if (!isValidEmail(recipient)) { res.status(422).json({ error: "O e-mail cadastrado para o cliente é inválido. Corrija o cadastro antes de enviar o orçamento." }); return; }
   const { signature, replyTo } = await loadEmailSignature(currentTenantId, (req as AuthenticatedRequest).user.userId);
-  const email = buildQuoteEmail({ customerName: quote.customer_name, number: quote.number, total: quote.total_amount, validityDays: quote.validity_days, notes: quote.notes, signature });
+  const email = buildQuoteEmail({ customerName: quote.customer_name, number: quote.number, total: quote.total_amount, validityDays: quote.validity_days, notes: quote.notes, documentType: quote.document_type, signature });
   try {
     await sendTenantEmail(currentTenantId, { to: recipient, subject: email.subject, text: email.text, replyTo });
     await logDelivery(currentTenantId, "quote", quote.id, recipient, "sent");

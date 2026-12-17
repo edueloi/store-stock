@@ -47,6 +47,7 @@ export async function getQuoteByApprovalToken(req: Request, res: Response) {
       discount_value: quote.discount_value,
       total_amount: quote.total_amount,
       validity_days: quote.validity_days,
+      document_type: quote.document_type,
       notes: quote.notes,
       delivery_deadline: quote.delivery_deadline,
       payment_terms: quote.payment_terms,

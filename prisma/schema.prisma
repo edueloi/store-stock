@@ -1557,6 +1557,8 @@ model Quote {
   deposit_paid_at        DateTime?
 
   source             String    @default("manual") // manual | vitrine (solicitado pelo cliente na loja)
+  // Como o documento e apresentado ao cliente (titulo do PDF, e-mail e pagina de aprovacao).
+  document_type      String    @default("orcamento") @db.VarChar(20) // orcamento | lista_materiais
 
   approval_token     String?   @unique // link público para o cliente aprovar o orçamento
   approved_at        DateTime?

@@ -50,6 +50,7 @@ interface QuoteServiceRow {
 
 interface Quote {
   source?: string;
+  document_type?: string | null;
   id: number;
   number: number;
   customer_name: string;
@@ -178,7 +179,7 @@ export default function Quotes() {
   const pg = usePagination(filtered, 15);
 
   const columns: Column<Quote>[] = [
-    { header: "Nº", render: (q) => <span className="font-mono text-xs text-slate-500">#{String(q.number).padStart(4, "0")}</span> },
+    { header: "Nº", render: (q) => <div className="space-y-1"><span className="font-mono text-xs text-slate-500">#{String(q.number).padStart(4, "0")}</span>{q.document_type === "lista_materiais" && <div><Badge color="info" size="sm">Lista de materiais</Badge></div>}</div> },
     { header: "Cliente", render: (q) => <div className="space-y-1"><span className="text-xs font-medium text-slate-800">{q.customer_name || "—"}</span>{q.source === "vitrine" && <div><Badge color="info" size="sm">Catálogo virtual</Badge></div>}</div> },
     { header: "Data", className: "hidden md:table-cell", headerClassName: "hidden md:table-cell", render: (q) => <span className="text-xs whitespace-nowrap text-slate-500">{new Date(q.created_at).toLocaleDateString("pt-BR")}</span> },
     { header: "Validade", className: "hidden lg:table-cell", headerClassName: "hidden lg:table-cell", render: (q) => <span className="text-xs text-slate-500">{q.validity_days}d</span> },

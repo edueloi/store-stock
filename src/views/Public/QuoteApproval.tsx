@@ -1,3 +1,4 @@
+import { quoteDocumentLabel } from "../../../shared/quoteDocument";
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import { motion } from "motion/react";
@@ -30,6 +31,7 @@ interface QuoteService {
 }
 
 interface PublicQuote {
+  document_type?: string | null;
   number: number;
   customer_name: string;
   subtotal: number;
@@ -122,7 +124,7 @@ export default function QuoteApproval() {
         className="mx-auto max-w-lg space-y-5"
       >
         <div className="text-center space-y-1">
-          <p className="text-[11px] font-semibold text-blue-500">Orçamento #{orderNum}</p>
+          <p className="text-[11px] font-semibold text-blue-500">{quoteDocumentLabel(quote.document_type)} #{orderNum}</p>
           <h1 className="text-2xl font-semibold text-slate-900">Olá, {quote.customer_name || "cliente"}</h1>
           <p className="text-sm text-slate-500">Confira os itens abaixo e aprove quando estiver de acordo.</p>
         </div>

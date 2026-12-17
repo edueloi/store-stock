@@ -56,6 +56,7 @@ import { computeMeasuredPrice, measureUnitAbbr, sideUnitOf, defaultMeasureUnit }
 import MeasureUnitPicker from "../../components/MeasureUnitPicker";
 import { generateQuotePDF, getIncludeDrawingPref, quoteHasGlassPieces, setIncludeDrawingPref } from "../../lib/quotePdf";
 import { getHideValuesPref, setHideValuesPref } from "../../lib/documentPrefs";
+import { QUOTE_DOCUMENT_TYPES, normalizeQuoteDocumentType, quoteDocumentLabel, type QuoteDocumentType } from "../../../shared/quoteDocument";
 import { getStoredUser } from "../../lib/session";
 import ProductVariationModal, { productHasVariations, type VariationOptions } from "../../components/pdv/ProductVariationModal";
 import NfceOrderPanel from "../../components/fiscal/NfceOrderPanel";
@@ -120,6 +121,7 @@ interface Quote {
   total_amount: number;
   validity_days: number;
   notes?: string;
+  document_type?: string | null;
   delivery_deadline?: string | null;
   payment_terms?: string | null;
   down_payment_type?: "none" | "percent" | "fixed" | null;
@@ -358,6 +360,7 @@ export default function QuoteDetail() {
   const [discountType, setDiscountType] = useState<"percent" | "fixed">("percent");
   const [discountValue, setDiscountValue] = useState(0);
   const [validityDays, setValidityDays] = useState(7);
+  const [documentType, setDocumentType] = useState<QuoteDocumentType>("orcamento");
   const [notes, setNotes] = useState("");
   // Condições comerciais combinadas (prazo de entrega, forma de pagamento, entrada).
   const [deliveryDeadline, setDeliveryDeadline] = useState("");
@@ -423,6 +426,7 @@ export default function QuoteDetail() {
     setDiscountType(q.discount_type);
     setDiscountValue(Number(q.discount_value));
     setValidityDays(q.validity_days);
+    setDocumentType(normalizeQuoteDocumentType(q.document_type));
     setNotes(q.notes ?? "");
     setDeliveryDeadline(q.delivery_deadline ?? "");
     setPaymentTerms(q.payment_terms ?? "");
@@ -1020,7 +1024,7 @@ export default function QuoteDetail() {
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold text-slate-900 sm:text-lg">
-              {isDraft ? "Novo orçamento (rascunho)" : `Orçamento #${String(quote.number).padStart(4, "0")}`}
+              {isDraft ? `Novo ${quoteDocumentLabel(documentType).toLowerCase()} (rascunho)` : `${quoteDocumentLabel(documentType)} #${String(quote.number).padStart(4, "0")}`}
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
               {[
@@ -1169,6 +1173,21 @@ export default function QuoteDetail() {
                         onBlur={() => autosaveField({ validity_days: validityDays }, "validity_days")}
                       />
                     </div>
+                    <Select
+                      label="Tipo do documento" value={documentType} disabled={!isEditable}
+                      onChange={(e) => {
+                        const next = normalizeQuoteDocumentType(e.target.value);
+                        setDocumentType(next);
+                        autosaveField({ document_type: next }, "document_type");
+                      }}
+                    >
+                      {QUOTE_DOCUMENT_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                    </Select>
+                    {documentType === "lista_materiais" && (
+                      <p className="-mt-1 text-[11px] leading-relaxed text-slate-500">
+                        O PDF, o e-mail e o link do cliente saem com o título &quot;Lista de materiais&quot;. Para o cliente ver só os itens, sem preços, marque &quot;Sem valores&quot; ao gerar o PDF.
+                      </p>
+                    )}
                     <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
                       <p className="text-[11px] font-semibold text-slate-600">Condições comerciais</p>
                       <div className="grid gap-3 sm:grid-cols-2">

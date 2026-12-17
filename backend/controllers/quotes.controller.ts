@@ -11,6 +11,7 @@ import { sanitizePieceSpec } from "../utils/glassPieces";
 import { emitToTenant } from "../services/realtime.service";
 import { recomputeTotals as recomputeServiceOrderTotals } from "./service-orders.controller";
 import { buildMethodSummary } from "../utils/payment-method";
+import { normalizeQuoteDocumentType, quoteDocumentLabel } from "../../shared/quoteDocument";
 import { computeSalePaymentTotals, assertCrediarioAllowed, assertBoletoAllowed, createCrediarioDebt, SalePaymentError } from "../utils/sale-payment";
 
 function getTenantId(req: Request) {
@@ -184,6 +185,7 @@ export async function createQuote(req: Request, res: Response) {
       discount_value,
       validity_days,
       notes,
+      document_type,
       delivery_deadline,
       payment_terms,
       down_payment_type,
@@ -199,6 +201,7 @@ export async function createQuote(req: Request, res: Response) {
       discount_value?: number;
       validity_days?: number;
       notes?: string;
+      document_type?: string;
       delivery_deadline?: string | null;
       payment_terms?: string | null;
       down_payment_type?: string | null;
@@ -256,6 +259,7 @@ export async function createQuote(req: Request, res: Response) {
         total_amount: totalAmountComputed,
         validity_days: validity_days || 7,
         notes: notes || null,
+        document_type: normalizeQuoteDocumentType(document_type),
         ...normalizeCommercialTerms({ delivery_deadline, payment_terms, down_payment_type, down_payment_value }),
         status: "rascunho",
         items: { create: itemRows },
@@ -451,6 +455,7 @@ export async function updateQuote(req: Request, res: Response) {
       discount_value,
       validity_days,
       notes,
+      document_type,
       delivery_deadline,
       payment_terms,
       down_payment_type,
@@ -466,6 +471,7 @@ export async function updateQuote(req: Request, res: Response) {
       discount_value?: number;
       validity_days?: number;
       notes?: string;
+      document_type?: string;
       delivery_deadline?: string | null;
       payment_terms?: string | null;
       down_payment_type?: string | null;
@@ -486,6 +492,7 @@ export async function updateQuote(req: Request, res: Response) {
     if (discount_type !== undefined) addChange("discount_type", "Tipo de desconto", existing.discount_type === "fixed" ? "Valor fixo" : "Percentual", discount_type === "fixed" ? "Valor fixo" : "Percentual");
     if (discount_value !== undefined) addChange("discount_value", "Desconto", existing.discount_value, discount_value, auditMoney);
     if (validity_days !== undefined) addChange("validity_days", "Validade", `${existing.validity_days} dias`, `${validity_days} dias`);
+    if (document_type !== undefined) addChange("document_type", "Tipo do documento", quoteDocumentLabel(existing.document_type), quoteDocumentLabel(document_type));
     if (notes !== undefined) addChange("notes", "Observações", existing.notes, notes);
     if (delivery_deadline !== undefined) addChange("delivery_deadline", "Prazo de entrega", existing.delivery_deadline, delivery_deadline);
     if (payment_terms !== undefined) addChange("payment_terms", "Forma de pagamento", existing.payment_terms, payment_terms);
@@ -521,6 +528,7 @@ export async function updateQuote(req: Request, res: Response) {
         ...(discount_type !== undefined && { discount_type }),
         ...(discount_value !== undefined && { discount_value }),
         ...(validity_days !== undefined && { validity_days }),
+        ...(document_type !== undefined && { document_type: normalizeQuoteDocumentType(document_type) }),
         ...(notes !== undefined && { notes: notes || null }),
         ...(delivery_deadline !== undefined || payment_terms !== undefined || down_payment_type !== undefined || down_payment_value !== undefined
           ? normalizeCommercialTerms({ delivery_deadline, payment_terms, down_payment_type, down_payment_value }, true)

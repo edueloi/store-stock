@@ -5,6 +5,7 @@ import { downloadHtmlAsPdf } from "./pdf";
 import { getHideValuesPref } from "./documentPrefs";
 import { glassSpecFromOptions } from "./glassQuote";
 import { commercialTermsLines } from "./quoteTerms";
+import { isMaterialsList, quoteDocumentLabel } from "../../shared/quoteDocument";
 import { pieceCut, pieceLabel, type PieceSpec } from "./glassPieces";
 import {
   buildDocumentHeaderHtml,
@@ -58,6 +59,7 @@ export interface QuotePdfData {
   total_amount: number;
   validity_days: number;
   notes?: string | null;
+  document_type?: string | null;
   delivery_deadline?: string | null;
   payment_terms?: string | null;
   down_payment_type?: string | null;
@@ -143,8 +145,10 @@ export async function generateQuotePDF(
     new Date(quote.created_at).getTime() + quote.validity_days * 86400000,
   ).toLocaleDateString("pt-BR");
 
+  const docLabel = quoteDocumentLabel(quote.document_type);
+  const materialsList = isMaterialsList(quote.document_type);
   const header = buildDocumentHeaderHtml(tenant, {
-    docTitle: "Orçamento",
+    docTitle: docLabel,
     docNumber: String(quote.number).padStart(4, "0"),
     docDateLabel: "Emitido em",
     docDate: dateStr,
@@ -218,7 +222,7 @@ export async function generateQuotePDF(
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"/>
-<title>Orçamento #${String(quote.number).padStart(4, "0")}</title>
+<title>${docLabel} #${String(quote.number).padStart(4, "0")}</title>
 <style>
   :root { --doc-brand: ${brandColor}; }
   ${DOCUMENT_BASE_CSS}
@@ -237,7 +241,7 @@ ${header}
     </div>
   </div>
   <div style="flex:1;">
-    <div class="doc-section-label">Detalhes do Orçamento</div>
+    <div class="doc-section-label">Detalhes ${materialsList ? "da Lista de Materiais" : "do Orçamento"}</div>
     <div class="doc-info-grid" style="grid-template-columns:1fr;">
       ${opts?.sellerName ? `<div class="doc-info-row">Atendente: <b>${opts.sellerName}</b></div>` : ""}
       <div class="doc-info-row">Validade: <b>${quote.validity_days} dia(s)</b> (até ${validUntil})</div>
@@ -248,7 +252,7 @@ ${header}
 </div>
 
 <div class="doc-section">
-  <div class="doc-section-label">Itens / Serviços</div>
+  <div class="doc-section-label">${materialsList ? "Materiais" : "Itens / Serviços"}</div>
   ${itemsTable}
 </div>
 
@@ -280,11 +284,11 @@ ${quote.notes ? `
 
 <div class="doc-footer">
   Documento emitido em ${new Date().toLocaleString("pt-BR")} — Este documento não tem valor fiscal.<br/>
-  ** ORÇAMENTO/PEDIDO SEM VALOR FISCAL — EXIJA A NOTA FISCAL **
+  ${materialsList ? "** DOCUMENTO SEM VALOR FISCAL **" : "** ORÇAMENTO/PEDIDO SEM VALOR FISCAL — EXIJA A NOTA FISCAL **"}
 </div>
 
 </body>
 </html>`;
 
-  await downloadHtmlAsPdf(html, `orcamento-${String(quote.number).padStart(4, "0")}-${(quote.customer_name || "cliente").replace(/\s+/g, "-")}.pdf`);
+  await downloadHtmlAsPdf(html, `${materialsList ? "lista-de-materiais" : "orcamento"}-${String(quote.number).padStart(4, "0")}-${(quote.customer_name || "cliente").replace(/\s+/g, "-")}.pdf`);
 }
