@@ -6,7 +6,8 @@ import { Alert, Button, Input } from "../ui";
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const fmtMoney = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export interface ImportedLine { productId: number; quantity: number; unitPrice: number }
+/** Linha trazida para a nota: produto do catálogo (productId) ou item avulso (name + ncm). */
+export interface ImportedLine { productId?: number; name?: string; ncm?: string; quantity: number; unitPrice: number }
 
 interface ConsItem { product_id: number; quantity: number; unit_price: string | number; resolution: string }
 interface Consignment { id: number; number: number; customer_name: string; status: string; created_at: string; items: ConsItem[] }

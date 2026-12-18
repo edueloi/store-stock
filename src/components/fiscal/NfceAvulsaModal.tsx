@@ -5,6 +5,7 @@ import { Alert, Button, Input, ModalFooter, Select } from "../ui";
 import Combobox from "../ui/Combobox";
 import Modal from "../ui/Modal";
 import ConsignmentImport, { type ImportedLine } from "./ConsignmentImport";
+import CrediarioImport from "./CrediarioImport";
 import { cpfCnpjError, formatCpfCnpj, onlyDigits } from "../../../shared/cpfCnpj";
 
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
@@ -48,7 +49,7 @@ export default function NfceAvulsaModal({ open, onClose, onEmitted }: { open: bo
 
   const importLines = (lines: ImportedLine[]) => setRows((rs) => [
     ...rs.filter((r) => r.productId || r.name.trim() || r.unitPrice),
-    ...lines.map((l) => ({ ...newRow(), productId: String(l.productId), quantity: String(l.quantity), unitPrice: l.unitPrice.toFixed(2).replace(".", ",") })),
+    ...lines.map((l) => ({ ...newRow(), productId: l.productId ? String(l.productId) : "", name: l.productId ? "" : (l.name ?? ""), ncm: l.productId ? "" : (l.ncm ?? ""), quantity: String(l.quantity), unitPrice: l.unitPrice.toFixed(2).replace(".", ",") })),
   ]);
   const patch = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const pick = (key: number, id: string) => {
@@ -99,6 +100,7 @@ export default function NfceAvulsaModal({ open, onClose, onEmitted }: { open: bo
       }
     >
       <div className="space-y-3">
+        <CrediarioImport onImport={importLines} />
         <ConsignmentImport onImport={importLines} />
         {rows.map((r, i) => (
           <div key={r.key} className="rounded-xl border border-slate-200 p-3">
