@@ -32,6 +32,7 @@ import Combobox from "../../components/ui/Combobox";
 import { useToast } from "../../components/ui/Toast";
 import { onRealtime } from "../../lib/realtime";
 import { getStoredUser } from "../../lib/session";
+import ConsignmentsTogetherModal from "../../components/consignments/ConsignmentsTogetherModal";
 import ProductVariationModal, { productHasVariations, type VariationOptions } from "../../components/pdv/ProductVariationModal";
 import ConsignmentsPageTour, { CONSIGNMENTS_PAGE_TOUR_EVENTS, type ConsignmentsPageTourHandle } from "../../components/onboarding/ConsignmentsPageTour";
 
@@ -293,6 +294,9 @@ export default function Consignments() {
   const [savingEdit, setSavingEdit] = useState(false);
 
   const [reopening, setReopening] = useState(false);
+  // Seleção de sacolas abertas para fechar em uma venda só
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [showTogether, setShowTogether] = useState(false);
   const [createTab, setCreateTab] = useState<CreateTab>("dados");
   const [resolveTab, setResolveTab] = useState<ResolveTab>("itens");
 
@@ -649,7 +653,21 @@ export default function Consignments() {
   }));
   const formatBagNumber = (n: number) => `#${String(n).padStart(4, "0")}`;
 
+  const pickedList = consignments.filter((c) => picked.has(c.id) && c.status === "aberta");
+  const customerKey = (c: Consignment) => (c.customer_id ? `id:${c.customer_id}` : `nome:${c.customer_name.trim().toLowerCase()}`);
+  const sameCustomer = new Set(pickedList.map(customerKey)).size <= 1;
+  const pickedTotal = pickedList.reduce((s, c) => s + c.items.filter((it) => it.resolution === "pending").reduce((t, it) => t + Number(it.unit_price) * it.quantity, 0), 0);
+  const togglePicked = (id: number) => setPicked((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+
   const columns: Column<Consignment>[] = [
+    {
+      header: "",
+      render: (c) => c.status === "aberta" ? (
+        <span onClick={(e) => e.stopPropagation()}>
+          <input type="checkbox" checked={picked.has(c.id)} onChange={() => togglePicked(c.id)} aria-label={`Selecionar sacola ${formatBagNumber(c.number)}`} className="h-4 w-4 cursor-pointer" />
+        </span>
+      ) : null,
+    },
     { header: "Número", render: (c) => <span className="text-xs font-semibold tabular-nums text-slate-700">{formatBagNumber(c.number)}</span> },
     { header: "Cliente", render: (c) => <span className="break-words text-xs font-medium text-slate-800">{c.customer_name}</span> },
     { header: "Itens", render: (c) => <span className="text-xs text-slate-500">{c.items.length} item(ns)</span> },
@@ -736,6 +754,18 @@ export default function Consignments() {
           <span className="text-xs text-slate-500">{filtered.length} sacola(s)</span>
         </FilterLineSection>
       </FilterLine>
+
+      {pickedList.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] text-blue-900" role="status">
+          <span className="font-medium">{pickedList.length} sacola(s) selecionada(s) · {fmt(pickedTotal)}</span>
+          {!sameCustomer && <span className="text-amber-700">Escolha sacolas de um mesmo cliente para juntar.</span>}
+          {sameCustomer && pickedList.length < 2 && <span className="text-blue-700">Marque mais uma para juntar numa venda só.</span>}
+          <span className="ml-auto flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setPicked(new Set())}>Limpar</Button>
+            <Button size="sm" variant="success" disabled={!sameCustomer || pickedList.length < 2} onClick={() => setShowTogether(true)}>Fechar em uma venda só</Button>
+          </span>
+        </div>
+      )}
 
       {/* Abas por situação */}
       <div data-tour="consignments-status-tabs">
@@ -965,6 +995,14 @@ export default function Consignments() {
           )}
         </Tabs>
       </Modal>
+
+      <ConsignmentsTogetherModal
+        open={showTogether}
+        onClose={() => setShowTogether(false)}
+        consignments={pickedList}
+        sellers={sellers}
+        onDone={(orderId) => { setShowTogether(false); setPicked(new Set()); success(`Venda #${orderId} criada com as sacolas selecionadas.`); fetchAll(); }}
+      />
 
       <ProductVariationModal
         product={variationProduct}

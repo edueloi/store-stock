@@ -623,6 +623,94 @@ export async function resolveConsignment(req: Request, res: Response) {
   }
 }
 
+/**
+ * Fecha VÁRIAS sacolas abertas do mesmo cliente numa venda só (ex.: as vendas do mês de um cliente que paga no fim).
+ * Todos os itens ainda pendentes ficam ("kept"): quem quer devolver algum item resolve a sacola individualmente antes.
+ * Cria UMA venda com os itens somados (mesmo produto, preço e opções viram uma linha) e liga todas as sacolas a ela.
+ */
+export async function resolveConsignmentsTogether(req: Request, res: Response) {
+  try {
+    const tenantId = getTenantId(req);
+    const body = (req.body ?? {}) as {
+      consignment_ids?: unknown; payment_method?: string; seller_id?: number; discount?: number; surcharge?: number;
+      passFeeToCustomer?: boolean; passFeeByMethod?: Record<string, boolean>; cashSessionId?: number | null;
+    };
+    const ids = [...new Set((Array.isArray(body.consignment_ids) ? body.consignment_ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (ids.length < 2) return res.status(400).json({ error: "Escolha pelo menos duas sacolas para juntar numa venda." });
+    if (ids.length > 50) return res.status(400).json({ error: "Máximo de 50 sacolas por venda." });
+    if (!body.payment_method) return res.status(400).json({ error: "Informe a forma de pagamento." });
+
+    const found = await prisma.consignment.findMany({ where: { id: { in: ids }, tenant_id: tenantId }, include: { items: true }, orderBy: { number: "asc" } });
+    if (found.length !== ids.length) return res.status(404).json({ error: "Alguma sacola não foi encontrada." });
+    const notOpen = found.find((c) => c.status !== "aberta");
+    if (notOpen) return res.status(400).json({ error: `A sacola #${notOpen.number} não está aberta.` });
+
+    const customerKey = (c: { customer_id: number | null; customer_name: string }) => (c.customer_id ? `id:${c.customer_id}` : `nome:${c.customer_name.trim().toLowerCase()}`);
+    if (new Set(found.map(customerKey)).size !== 1) return res.status(400).json({ error: "Só dá para juntar sacolas do mesmo cliente." });
+
+    const pending = found.flatMap((c) => c.items.filter((it) => it.resolution === "pending"));
+    if (pending.length === 0) return res.status(400).json({ error: "Essas sacolas não têm itens pendentes." });
+
+    const merged = new Map<string, { id: number; quantity: number; price: number; selectedOptions: Record<string, string> | null }>();
+    for (const it of pending) {
+      const price = Math.round(Number(it.unit_price) * 100) / 100;
+      const options = (it.selected_options as Record<string, string> | null) ?? null;
+      const key = `${it.product_id}|${price}|${JSON.stringify(options)}`;
+      const current = merged.get(key);
+      if (current) current.quantity += it.quantity;
+      else merged.set(key, { id: it.product_id, quantity: it.quantity, price, selectedOptions: options });
+    }
+    const gross = [...merged.values()].reduce((s, i) => s + i.price * i.quantity, 0);
+    const discount = Number(body.discount) > 0 ? Number(body.discount) : 0;
+    const surcharge = Number(body.surcharge) > 0 ? Number(body.surcharge) : 0;
+    const first = found[0];
+
+    let orderId: number;
+    try {
+      const result = await finalizeSaleOrderForConsignment({
+        tenantId,
+        items: [...merged.values()],
+        customerName: first.customer_name,
+        customerId: first.customer_id ?? undefined,
+        totalAmount: Math.round((gross - discount + surcharge) * 100) / 100,
+        paymentMethod: body.payment_method,
+        discount: discount || undefined,
+        surcharge: surcharge || undefined,
+        sellerId: body.seller_id ?? first.seller_id ?? undefined,
+        passFeeToCustomer: body.passFeeToCustomer,
+        passFeeByMethod: body.passFeeByMethod,
+        descriptionPrefix: `Consignações ${found.map((c) => `#${c.number}`).join(", ")} — Venda`,
+        cashSessionId: body.cashSessionId,
+      });
+      orderId = result.orderId;
+    } catch (err) {
+      if (err instanceof SaleError) return res.status(err.status).json({ error: err.message, ...err.extra });
+      throw err;
+    }
+
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.consignmentItem.updateMany({ where: { id: { in: pending.map((it) => it.id) } }, data: { resolution: "kept", resolved_at: now } }),
+      prisma.consignment.updateMany({ where: { id: { in: ids }, tenant_id: tenantId }, data: { status: "fechada", invoiced_order_id: orderId, invoiced_at: now, closed_at: now } }),
+    ]);
+    for (const c of found) {
+      await logAction(tenantId, c.id, "resolved", {
+        fromStatus: "aberta", toStatus: "fechada", actor: getActor(req),
+        meta: { kept: c.items.filter((it) => it.resolution === "pending").map((it) => it.id), order_id: orderId, together_with: ids.filter((x) => x !== c.id), all_returned: false, still_pending: false },
+      });
+      emitToTenant(tenantId, "consignment:changed", { consignmentId: c.id });
+    }
+    emitToTenant(tenantId, "stock:changed", { consignmentIds: ids });
+    emitToTenant(tenantId, "order:created", { orderId, consignmentIds: ids });
+    emitToTenant(tenantId, "finance:changed", { orderId });
+
+    res.json({ orderId, consignment_ids: ids, total: Math.round((gross - discount + surcharge) * 100) / 100 });
+  } catch (err) {
+    console.error("[resolveConsignmentsTogether]", err);
+    res.status(500).json({ error: "Falha ao juntar as sacolas numa venda." });
+  }
+}
+
 export async function cancelConsignment(req: Request, res: Response) {
   try {
     const tenantId = getTenantId(req);

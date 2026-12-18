@@ -8,6 +8,7 @@ import {
   addConsignmentItem,
   removeConsignmentItem,
   resolveConsignment,
+  resolveConsignmentsTogether,
   cancelConsignment,
   reopenConsignment,
 } from "../controllers/consignments.controller";
@@ -30,6 +31,7 @@ router.post("/", requireMenuPermission("consignacoes"), createConsignment);
 router.put("/:id", requireMenuPermission("consignacoes"), updateConsignment);
 router.post("/:id/items", requireMenuPermission("consignacoes"), addConsignmentItem);
 router.delete("/:id/items/:itemId", requireMenuPermission("consignacoes"), removeConsignmentItem);
+router.post("/resolve-together", requireMenuPermission("consignacoes"), resolveConsignmentsTogether);
 router.post("/:id/resolve", requireMenuPermission("consignacoes"), resolveConsignment);
 router.post("/:id/cancel", requireMenuPermission("consignacoes"), cancelConsignment);
 router.post("/:id/reopen", requireMenuPermission("consignacoes"), reopenConsignment);
