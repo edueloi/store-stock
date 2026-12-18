@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Alert, Button, Input, ModalFooter } from "../ui";
 import Combobox from "../ui/Combobox";
 import Modal from "../ui/Modal";
+import ConsignmentImport, { type ImportedLine } from "./ConsignmentImport";
 
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const fmtMoney = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -42,6 +43,10 @@ export default function NfeAvulsaModal({ open, onClose, onCreated }: { open: boo
     [products],
   );
 
+  const importLines = (lines: ImportedLine[]) => setRows((rs) => [
+    ...rs.filter((r) => r.productId || r.name.trim() || r.unitPrice),
+    ...lines.map((l) => ({ ...newRow(), productId: String(l.productId), quantity: String(l.quantity), unitPrice: l.unitPrice.toFixed(2).replace(".", ",") })),
+  ]);
   const patch = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const pick = (key: number, id: string) => {
     const prod = products.find((p) => String(p.id) === id);
@@ -82,6 +87,7 @@ export default function NfeAvulsaModal({ open, onClose, onCreated }: { open: boo
       }
     >
       <div className="space-y-3">
+        <ConsignmentImport onImport={importLines} />
         {rows.map((r, i) => (
           <div key={r.key} className="rounded-xl border border-slate-200 p-3">
             <div className="mb-2 flex items-center justify-between">

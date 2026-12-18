@@ -283,6 +283,90 @@ export async function emitNfceForOrder(req: Request, res: Response) {
   }
 }
 
+const AVULSA_PAYMENTS = new Set(["money", "pix", "debit", "credit"]);
+
+/**
+ * NFC-e "avulsa": emitida direto da tela de Notas Fiscais, sem passar pelo PDV e sem registrar venda (o cliente ainda
+ * não pagou, ou a venda será lançada depois). Mesmo padrão da NF-e avulsa: cria um pedido interno mínimo (status
+ * "nfe_avulsa": não é venda, não baixa estoque, não entra no caixa nem nos relatórios) só para servir de vínculo, e a
+ * emissão reaproveita 100% o fluxo normal da NFC-e (/:orderId/emit). Cada item vem do catálogo (product_id) ou é avulso
+ * (descrição + NCM). Se a emissão não puder nem começar, o pedido interno é desfeito.
+ */
+export async function emitNfceAvulsa(req: Request, res: Response) {
+  try {
+    const tenantId = getTenantId(req);
+    const body = (req.body ?? {}) as {
+      items?: { product_id?: number; name?: string; ncm?: string; quantity?: number; unit_price?: number }[];
+      customer_document?: string; payment_method?: string;
+    };
+    const raw = Array.isArray(body.items) ? body.items : [];
+    if (raw.length === 0) { res.status(422).json({ error: "Adicione pelo menos um item à NFC-e." }); return; }
+    if (raw.length > 100) { res.status(422).json({ error: "Máximo de 100 itens por NFC-e." }); return; }
+
+    const document = onlyDigits(String(body.customer_document ?? ""));
+    if (document) {
+      const documentError = cpfCnpjError(document);
+      if (documentError) { res.status(422).json({ error: documentError }); return; }
+    }
+    const payment = AVULSA_PAYMENTS.has(String(body.payment_method)) ? String(body.payment_method) : "money";
+
+    const productIds = [...new Set(raw.map((i) => Number(i.product_id)).filter((n) => n > 0))];
+    const products = productIds.length
+      ? await prisma.product.findMany({ where: { id: { in: productIds }, tenant_id: tenantId }, select: { id: true, name: true, ncm: true } })
+      : [];
+    const byId = new Map(products.map((p) => [p.id, p]));
+
+    const items: { product_id: number | null; name: string | null; ncm: string | null; quantity: number; unit_price: number }[] = [];
+    for (const [idx, i] of raw.entries()) {
+      const n = idx + 1;
+      const quantity = Math.floor(Number(i.quantity));
+      const unitPrice = Math.round(Number(i.unit_price) * 100) / 100;
+      if (!(quantity >= 1)) { res.status(422).json({ error: `Item ${n}: informe a quantidade.` }); return; }
+      if (!(unitPrice > 0)) { res.status(422).json({ error: `Item ${n}: informe o valor unitário.` }); return; }
+      if (i.product_id) {
+        const product = byId.get(Number(i.product_id));
+        if (!product) { res.status(404).json({ error: `Item ${n}: produto não encontrado.` }); return; }
+        // A SEFAZ recusa NCM inválido, e aqui não existe a etapa de conferência fiscal do PDV: avisa antes de emitir.
+        if (onlyDigits(String(product.ncm ?? "")).length !== 8) { res.status(422).json({ error: `O produto "${product.name}" está sem NCM. Cadastre o NCM (8 dígitos) no produto e emita de novo.` }); return; }
+        items.push({ product_id: product.id, name: null, ncm: null, quantity, unit_price: unitPrice });
+      } else {
+        const name = String(i.name ?? "").trim().slice(0, 120);
+        const ncm = onlyDigits(String(i.ncm ?? ""));
+        if (!name) { res.status(422).json({ error: `Item ${n}: informe a descrição do item.` }); return; }
+        if (ncm.length !== 8) { res.status(422).json({ error: `Item ${n}: informe o NCM com 8 dígitos.` }); return; }
+        items.push({ product_id: null, name, ncm, quantity, unit_price: unitPrice });
+      }
+    }
+
+    // várias empresas: define o CNPJ antes de criar qualquer coisa (o cliente repete o pedido já com a escolha)
+    const issuerPick = await issuerForNote(req, tenantId, null);
+    if (issuerPick.needChoice) { res.status(409).json({ error: "Escolha de qual CNPJ emitir a nota.", needIssuer: true, issuers: issuerPick.needChoice }); return; }
+
+    const total = Math.round(items.reduce((s, i) => s + i.quantity * i.unit_price, 0) * 100) / 100;
+    const order = await prisma.order.create({
+      data: {
+        tenant_id: tenantId, customer_document: document || null, issuer_id: issuerPick.id ?? null,
+        // status próprio ("nfe_avulsa", não "completed"): não é venda — fica fora de Pedidos, caixa, metas e relatórios de vendas
+        order_label: "NFC-e avulsa", status: "nfe_avulsa", order_type: "products", sales_channel: "nfce_avulsa",
+        total_amount: total, gross_amount: total, payment_method: `${payment}:${total.toFixed(2)}`,
+        items: { create: items },
+      },
+      select: { id: true },
+    });
+
+    req.params.orderId = String(order.id);
+    await emitNfceForOrder(req, res);
+    if (res.statusCode >= 400) {
+      // a emissão nem começou: não deixa pedido interno solto
+      await prisma.orderItem.deleteMany({ where: { order_id: order.id } }).catch(() => {});
+      await prisma.order.delete({ where: { id: order.id } }).catch(() => {});
+    }
+  } catch (error) {
+    console.error("[emitNfceAvulsa]", error);
+    if (!res.headersSent) res.status(500).json({ error: "Não foi possível emitir a NFC-e avulsa." });
+  }
+}
+
 /**
  * Antes de reemitir uma nota que NÃO foi autorizada, alinha ela ao CNPJ do pedido: se a primeira tentativa saiu por outro CNPJ
  * (ex.: escolhido no seletor do topo na hora), a nota passa para o CNPJ do pedido, com a série, a numeração e o ambiente dele.

@@ -22,6 +22,7 @@ import { fetchRemotePrintTerminals, requestRemotePrint, type RemotePrintTerminal
 import { fetchNfceCupomText, printThermalText } from "../../lib/thermalReceipt";
 import FiscalCodeLookup from "../../components/fiscal/FiscalCodeLookup";
 import NfeInvoicesTab from "../../components/fiscal/NfeInvoicesTab";
+import NfceAvulsaModal from "../../components/fiscal/NfceAvulsaModal";
 import NfceDocumentModal, { isNfceDocumentProblem } from "../../components/fiscal/NfceDocumentModal";
 import { useFiscalDocs } from "../../lib/fiscalDocuments";
 import { isValidBrWhatsapp, maskBrWhatsapp, whatsappDigits, WHATSAPP_PLACEHOLDER } from "../../lib/phoneBr";
@@ -141,6 +142,7 @@ function buildPresets(todayStr: () => string, firstOfMonthStr: () => string, las
 function NfceTabContent() {
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState<NfceInvoice[]>([]);
+  const [avulsaOpen, setAvulsaOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [retrying, setRetrying] = useState<number | null>(null);
@@ -461,10 +463,20 @@ function NfceTabContent() {
 
   return (
     <div className="space-y-6">
+      <NfceAvulsaModal
+        open={avulsaOpen}
+        onClose={() => setAvulsaOpen(false)}
+        onEmitted={() => { setAvulsaOpen(false); notify.success("Emissão da NFC-e iniciada — o status aparece na lista em instantes."); fetchInvoices(); }}
+      />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <Button variant="primary" size="md" onClick={() => navigate("/admin/pdv")} title="A NFC-e avulsa é emitida a partir de uma venda no PDV — use o botão 'Item Avulso' no carrinho para vender algo fora do catálogo." className="w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row gap-2">
+        <Button variant="primary" size="md" onClick={() => setAvulsaOpen(true)} className="w-full sm:w-auto" title="Emite a NFC-e direto daqui, sem registrar venda nem recebimento.">
+          <Plus size={13} /> Emitir NFC-e
+        </Button>
+        <Button variant="outline" size="md" onClick={() => navigate("/admin/pdv")} title="A NFC-e avulsa é emitida a partir de uma venda no PDV — use o botão 'Item Avulso' no carrinho para vender algo fora do catálogo." className="w-full sm:w-auto">
           <Plus size={13} /> Nova Venda (PDV)
         </Button>
+        </div>
         <Button variant="outline" size="md" onClick={async () => { setExporting(true); try { await exportNfceToExcel(filtered); } finally { setExporting(false); } }} disabled={exporting || filtered.length === 0} className="w-full sm:w-auto">
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Exportar
         </Button>

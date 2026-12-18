@@ -6,6 +6,7 @@ import {
   updateNfceDocument,
   fiscalCheckForOrder,
   emitNfceForOrder,
+  emitNfceAvulsa,
   retryNfce,
   retryNfceBatch,
   deleteNfce,
@@ -32,6 +33,7 @@ router.use(authenticateToken);
 router.get("/", listNfce);
 router.get("/token/status", tokenStatusHandler);
 router.post("/token/warmup", tokenWarmupHandler);
+router.post("/avulsa", emitNfceAvulsa);
 router.post("/retry-batch", retryNfceBatch);
 router.get("/xml-batch", downloadNfceXmlBatch);
 router.get("/danfe-batch", downloadDanfeBatch);
