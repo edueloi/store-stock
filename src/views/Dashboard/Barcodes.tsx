@@ -14,7 +14,7 @@ import { cn } from "../../lib/utils";
 import BarcodesPageTour, { BARCODES_PAGE_TOUR_EVENTS, type BarcodesPageTourHandle } from "../../components/onboarding/BarcodesPageTour";
 import LabelPrintSettings, { LabelPrintSummary } from "../../components/labels/LabelPrintSettings";
 import LabelPrintPreview from "../../components/labels/LabelPrintPreview";
-import { calibrationContents, labelBarcodeSvg, labelEscape, labelGeometry, labelPrintDocument, labelSettingsStorageKey, storedLabelSettings, validateLabelPrint, type LabelPrintSettings as LabelPrintConfig } from "../../lib/labelPrinting";
+import { calibrationContents, labelBarcodeSvg, labelEscape, labelGeometry, labelPrintDocument, labelSettingsStorageKey, storedLabelSettings, validateLabelPrint, type LabelAlignH, type LabelAlignOverride, type LabelAlignV, type LabelPrintSettings as LabelPrintConfig } from "../../lib/labelPrinting";
 import { useToast } from "../../components/ui/Toast";
 import CameraScanButton from "../../components/CameraScanButton";
 import { fetchRemotePrintTerminals, requestRemotePrint, type RemotePrintTerminal } from "../../lib/remotePrint";
@@ -217,6 +217,9 @@ interface SelectedItem {
   qty: number;
   /** Nome que sai impresso na etiqueta (vazio = nome do produto) */
   labelName?: string;
+  /** Alinhamento só desta etiqueta (vazio = padrão do modelo) */
+  align?: LabelAlignH;
+  valign?: LabelAlignV;
 }
 
 type LabelSize = "small" | "medium" | "large";
@@ -385,9 +388,10 @@ export default function Barcodes() {
   }, [filtered, selected]);
 
   // Gera lista expandida de etiquetas (produto repetido pela qty)
-  const labelItems = useMemo(() => selected.flatMap(({ product, qty, labelName }) =>
-    Array.from({ length: qty }, (_, i) => ({ product, labelName, key: `${product.id}-${i}` }))
+  const labelItems = useMemo(() => selected.flatMap(({ product, qty, labelName, align, valign }) =>
+    Array.from({ length: qty }, (_, i) => ({ product, labelName, align, valign, key: `${product.id}-${i}` }))
   ), [selected]);
+  const productAligns = useMemo<LabelAlignOverride[]>(() => labelItems.map(({ align, valign }) => ({ h: align, v: valign })), [labelItems]);
 
   const codeImages = useCallback((card: Element | null, code: string, barcode: boolean, qr: boolean, strict = false) => {
     const svg = card?.querySelector("svg") as SVGSVGElement | null;
@@ -425,9 +429,9 @@ export default function Barcodes() {
     return () => cancelAnimationFrame(frame);
   }, [productContents, customContents, renderTick, labelMode]);
 
-  const openPrint = useCallback((contents: string[], title: string, calibration = false, settings = printSettings) => {
+  const openPrint = useCallback((contents: string[], title: string, calibration = false, settings = printSettings, aligns?: LabelAlignOverride[]) => {
     try {
-      const html = labelPrintDocument(settings, contents, title, calibration);
+      const html = labelPrintDocument(settings, contents, title, calibration, undefined, aligns);
       // Página = fileira inteira (largura do papel x altura da fileira), para o driver não cortar as pontas
       const pageSizeMm = settings.sendPageSize === false ? undefined : { widthMm: settings.paperWidth, heightMm: labelGeometry(settings).pageHeight };
       // App desktop com etiquetadora cadastrada (Configurar impressoras → Etiquetas): imprime direto nela
@@ -465,7 +469,7 @@ export default function Barcodes() {
       }, 50);
     } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível preparar as etiquetas."); }
   }, [toast]);
-  const handlePrint = useCallback(() => { try { openPrint(productContents(true), "Etiquetas de produtos"); } catch (error) { toast.error((error as Error).message); } }, [productContents, openPrint, toast]);
+  const handlePrint = useCallback(() => { try { openPrint(productContents(true), "Etiquetas de produtos", false, printSettings, productAligns); } catch (error) { toast.error((error as Error).message); } }, [productContents, productAligns, printSettings, openPrint, toast]);
   const handlePrintCustom = useCallback(() => { try { openPrint(customContents(true), "Etiquetas personalizadas"); } catch (error) { toast.error((error as Error).message); } }, [customContents, openPrint, toast]);
   const handleTestPrint = (settings: LabelPrintConfig) => openPrint(calibrationContents(settings), "Teste de alinhamento · etiquetas", true, settings);
 
@@ -629,6 +633,32 @@ export default function Barcodes() {
                         </div>
                       )}
                       {sel && (
+                        <div className="grid w-full gap-3 border-t border-blue-100 pt-3 sm:grid-cols-2">
+                          <Select
+                            size="sm"
+                            label="Alinhamento horizontal"
+                            value={item?.align ?? ""}
+                            onChange={event => setSelected(current => current.map(row => row.product.id === p.id ? { ...row, align: (event.target.value || undefined) as LabelAlignH | undefined } : row))}
+                          >
+                            <option value="">Padrão do modelo</option>
+                            <option value="left">À esquerda</option>
+                            <option value="center">Centralizado</option>
+                            <option value="right">À direita</option>
+                          </Select>
+                          <Select
+                            size="sm"
+                            label="Alinhamento vertical"
+                            value={item?.valign ?? ""}
+                            onChange={event => setSelected(current => current.map(row => row.product.id === p.id ? { ...row, valign: (event.target.value || undefined) as LabelAlignV | undefined } : row))}
+                          >
+                            <option value="">Padrão do modelo</option>
+                            <option value="top">No topo</option>
+                            <option value="middle">No meio</option>
+                            <option value="bottom">Embaixo</option>
+                          </Select>
+                        </div>
+                      )}
+                      {sel && (
                         <div className="flex w-full flex-wrap items-center justify-end gap-2 border-t border-blue-100 pt-3">
                           <span className="mr-auto text-xs font-medium text-slate-600">Cópias deste produto</span>
                           <IconButton variant="secondary" size="sm" aria-label="Diminuir quantidade" onClick={() => updateQty(p.id, -1)}>
@@ -734,7 +764,7 @@ export default function Barcodes() {
             <PanelCard className="order-1" data-tour="barcodes-preview" title="Confira sua impressão" description="A fileira inteira, com as colunas e os dados escolhidos." icon={Tag} contentClassName="space-y-3">
               {selected.length > 0 ? <>
               <div ref={printRef} className="hidden" aria-hidden="true">{selected.map(({ product }) => <LabelCard key={product.id} product={product} qty={1} labelSize={labelSize} fields={fields} onReady={codesReady} />)}</div>
-              <LabelPrintPreview settings={printSettings} contents={productPreview} />
+              <LabelPrintPreview settings={printSettings} contents={productPreview} aligns={productAligns} />
               </> : <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 p-6 text-center"><Tag size={28} className="mb-1 text-slate-400" /><p className="text-sm font-semibold text-slate-700">Selecione um produto para começar</p><p className="text-xs leading-5 text-slate-500">Escolha os produtos na lista e informe quantas cópias deseja imprimir.</p></div>}
             </PanelCard>
 

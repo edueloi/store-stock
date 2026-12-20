@@ -10,7 +10,8 @@ const MAX_MODELS = 30;
 export function storedProfiles(): Profile[] {
   try {
     const data = JSON.parse(localStorage.getItem(`${labelSettingsStorageKey()}:profiles`) || "[]");
-    return Array.isArray(data) ? data.filter(p => typeof p?.name === "string" && p.settings && !validateLabelPrint(p.settings).length).slice(0, MAX_MODELS) : [];
+    // Modelos salvos antes de existir um campo novo (ex.: alinhamento vertical) recebem o valor padrão.
+    return Array.isArray(data) ? data.filter(p => typeof p?.name === "string" && p.settings).map(p => ({ name: p.name, settings: { ...DEFAULT_LABEL_PRINT, ...p.settings } as Settings })).filter(p => !validateLabelPrint(p.settings).length).slice(0, MAX_MODELS) : [];
   } catch { return []; }
 }
 export function persistProfiles(next: Profile[]) {
@@ -178,7 +179,8 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
             </div> : tab === "style" ? <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Select label="Fonte" value={value.fontFamily} onChange={event => set({ fontFamily: event.target.value })}>{LABEL_FONTS.map(f => <option key={f} value={f}>{f}</option>)}</Select>
-                <Select label="Alinhamento do texto" value={value.align} onChange={event => set({ align: event.target.value as Settings["align"] })}><option value="center">Centralizado</option><option value="left">À esquerda</option><option value="right">À direita</option></Select>
+                <Select label="Alinhamento horizontal padrão" value={value.align} onChange={event => set({ align: event.target.value as Settings["align"] })}><option value="center">Centralizado</option><option value="left">À esquerda</option><option value="right">À direita</option></Select>
+                <Select label="Alinhamento vertical padrão" value={value.valign} onChange={event => set({ valign: event.target.value as Settings["valign"] })}><option value="middle">No meio</option><option value="top">No topo</option><option value="bottom">Embaixo</option></Select>
                 {number("nameSize", "Tamanho do nome (pt)", 4, 40, "Reduza para nomes grandes caberem.")}
                 <Select label="Linhas máximas do nome" value={value.nameLines} onChange={event => set({ nameLines: Number(event.target.value) })}>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} linha{n > 1 ? "s" : ""}</option>)}</Select>
                 {number("priceSize", "Tamanho do preço (pt)", 4, 60)}
@@ -189,7 +191,7 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
                 <Switch label="Nome em negrito" checked={value.nameBold} onChange={nameBold => set({ nameBold })} />
                 <Switch label="Preço em negrito" checked={value.priceBold} onChange={priceBold => set({ priceBold })} />
               </div>
-              <p className="text-xs leading-5 text-slate-500">Cada produto também pode ter um nome próprio na etiqueta: na tela de etiquetas, marque o produto e edite o campo "Nome na etiqueta". Se o texto não couber, o sistema reduz automaticamente para caber.</p>
+              <p className="text-xs leading-5 text-slate-500">Estes alinhamentos valem para todas as etiquetas. Na tela de etiquetas, ao marcar um produto, dá para alinhar só a etiqueta dele (esquerda, direita, topo, embaixo…) e escolher o nome que sai nela no campo "Nome na etiqueta". Se o texto não couber, o sistema reduz automaticamente para caber.</p>
             </div> : <div className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 {number("marginLeft", "Margem esquerda do papel (mm)")}

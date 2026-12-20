@@ -1,3 +1,10 @@
+export type LabelAlignH = "left" | "center" | "right";
+export type LabelAlignV = "top" | "middle" | "bottom";
+/** Alinhamento de UMA etiqueta; campo ausente = usa o padrão das configurações do modelo. */
+export interface LabelAlignOverride { h?: LabelAlignH; v?: LabelAlignV }
+export const LABEL_ALIGN_H: LabelAlignH[] = ["left", "center", "right"];
+export const LABEL_ALIGN_V: LabelAlignV[] = ["top", "middle", "bottom"];
+
 export interface LabelPrintSettings {
   mode: "sheet" | "thermal";
   printer: "generic" | "elgin-btp-l42";
@@ -9,7 +16,7 @@ export interface LabelPrintSettings {
   safety: number; offsetX: number; offsetY: number; scale: number;
   skip: number; borders: boolean;
   // Aparência do texto da etiqueta
-  fontFamily: string; align: "center" | "left" | "right";
+  fontFamily: string; align: LabelAlignH; valign: LabelAlignV;
   nameSize: number; nameBold: boolean; nameLines: number;
   priceSize: number; priceBold: boolean; skuSize: number; barcodeHeight: number;
   /** App desktop: enviar ao driver o tamanho exato da fileira (desmarque se a etiqueta sair em branco) */
@@ -23,7 +30,7 @@ export const DEFAULT_LABEL_PRINT: LabelPrintSettings = {
   paperWidth: 210, paperHeight: 297, gapX: 3, gapY: 2,
   marginLeft: 10, marginRight: 10, marginTop: 10, marginBottom: 10,
   safety: 1.5, offsetX: 0, offsetY: 0, scale: 100, skip: 0, borders: false,
-  fontFamily: "Arial", align: "center", nameSize: 8, nameBold: true, nameLines: 2, priceSize: 9, priceBold: true, skuSize: 6.5, barcodeHeight: 9,
+  fontFamily: "Arial", align: "center", valign: "middle", nameSize: 8, nameBold: true, nameLines: 2, priceSize: 9, priceBold: true, skuSize: 6.5, barcodeHeight: 9,
   sendPageSize: true,
 };
 export const LABEL_PRINT_PRESETS = [
@@ -80,6 +87,7 @@ export function validateLabelPrint(s: LabelPrintSettings): string[] {
   if ([s.gapX, s.gapY, s.marginLeft, s.marginRight, s.marginTop, s.marginBottom, s.safety].some(n => n < 0 || n > 100)) errors.push("Espaços, margens e segurança devem ficar entre 0 e 100 mm.");
   if (Math.abs(s.offsetX) > 20 || Math.abs(s.offsetY) > 20) errors.push("Os deslocamentos devem ficar entre -20 e 20 mm.");
   if (![s.nameSize, s.priceSize, s.skuSize, s.barcodeHeight, s.nameLines].every(Number.isFinite) || s.nameSize < 4 || s.nameSize > 40 || s.priceSize < 4 || s.priceSize > 60 || s.skuSize < 4 || s.skuSize > 30 || s.barcodeHeight < 3 || s.barcodeHeight > 60 || !Number.isInteger(s.nameLines) || s.nameLines < 1 || s.nameLines > 6) errors.push("Revise a aparência: fontes entre 4 e 40 pt (preço até 60), nome de 1 a 6 linhas e código de barras de 3 a 60 mm de altura.");
+  if (!LABEL_ALIGN_H.includes(s.align) || !LABEL_ALIGN_V.includes(s.valign)) errors.push("Escolha o alinhamento horizontal e vertical do texto.");
   if (s.scale < 50 || s.scale > 100) errors.push("A escala do conteúdo deve ficar entre 50% e 100%, mantendo a proporção.");
   const g = labelGeometry(s);
   if (g.rowWidth + s.marginLeft + s.marginRight > s.paperWidth + 0.001) errors.push(`As colunas, espaços e margens precisam de ${(g.rowWidth + s.marginLeft + s.marginRight).toFixed(2)} mm de largura; o papel tem ${s.paperWidth} mm.`);
@@ -125,10 +133,15 @@ export function labelBarcodeSvg(source: SVGSVGElement | null): string {
   return clone.outerHTML;
 }
 
-export function labelPrintDocument(s: LabelPrintSettings, contents: string[], title = "Etiquetas", calibration = false, previewWidth?: number) {
+export function labelPrintDocument(s: LabelPrintSettings, contents: string[], title = "Etiquetas", calibration = false, previewWidth?: number, aligns?: (LabelAlignOverride | undefined)[]) {
   const positions = labelPositions(s, contents.length), g = labelGeometry(s);
   const pages = Array.from({ length: positions.at(-1)!.page + 1 }, () => [] as string[]);
-  for (const cell of positions) pages[cell.page].push(`<div class="label" data-index="${cell.index}" style="left:${cell.x}mm;top:${cell.y}mm"><div class="label-safe"><div class="label-content">${contents[cell.index]}</div></div></div>`);
+  // Alinhamento por etiqueta: o que não foi definido individualmente segue o padrão do modelo.
+  const alignOf = (i: number) => {
+    const o = aligns?.[i];
+    return { h: o?.h && LABEL_ALIGN_H.includes(o.h) ? o.h : s.align, v: o?.v && LABEL_ALIGN_V.includes(o.v) ? o.v : s.valign };
+  };
+  for (const cell of positions) { const a = alignOf(cell.index); pages[cell.page].push(`<div class="label" data-index="${cell.index}" style="left:${cell.x}mm;top:${cell.y}mm"><div class="label-safe" data-h="${a.h}" data-v="${a.v}"><div class="label-content">${contents[cell.index]}</div></div></div>`); }
   if (previewWidth) {
     const occupied = new Set(positions.filter(p => p.page === 0).map(p => p.row * s.columns + p.column));
     for (let slot = 0; slot < g.capacity; slot++) if (!occupied.has(slot)) {
@@ -145,6 +158,7 @@ export function labelPrintDocument(s: LabelPrintSettings, contents: string[], ti
 .empty-slot{display:flex;align-items:center;justify-content:center;border:0.15mm dashed #adb9cb;color:#738297;font-size:6pt;background:#f8fafc}
 .label-safe{position:absolute;left:${g.contentLeft}mm;top:${g.contentTop}mm;width:${g.contentWidth}mm;height:${g.contentHeight}mm;overflow:hidden}
 .label-content{width:100%;display:flex;flex-direction:column;align-items:${s.align === "left" ? "flex-start" : s.align === "right" ? "flex-end" : "center"};gap:0.35mm;text-align:${s.align};transform-origin:top left;overflow-wrap:anywhere;font-family:'${s.fontFamily}',Arial,sans-serif}
+.label-safe[data-h=left] .label-content{align-items:flex-start;text-align:left}.label-safe[data-h=center] .label-content{align-items:center;text-align:center}.label-safe[data-h=right] .label-content{align-items:flex-end;text-align:right}
 .label-name,.label-title{font-size:${s.nameSize}pt;font-weight:${s.nameBold ? 700 : 400};line-height:1.12}.label-name{display:-webkit-box;-webkit-line-clamp:${s.nameLines};-webkit-box-orient:vertical;overflow:hidden}
 .label-price{font-size:${s.priceSize}pt;font-weight:${s.priceBold ? 800 : 400};line-height:1.1}.label-sku,.label-reference{font:${s.skuSize}pt monospace;line-height:1.15}.label-customer{font-size:7.5pt;font-weight:700}
 .label-text,.label-notes,.label-nocode{font-size:6.5pt;line-height:1.15}.label-notes{font-style:italic}
@@ -157,7 +171,7 @@ ${previewWidth ? `@media screen{html,body{overflow:hidden;width:${previewWidth}p
 </style></head><body><aside class="print-help"><strong>${labelEscape(title)}</strong><br>${contents.length} etiqueta${contents.length > 1 ? "s" : ""} · ${s.columns} coluna${s.columns > 1 ? "s" : ""} lado a lado. Papel da fileira: ${s.paperWidth} × ${g.pageHeight} mm. No driver, use a largura da fileira inteira, não apenas ${s.width} mm de uma etiqueta.<br>Use escala 100%, margens nenhuma e cabeçalhos/rodapés desativados. Cadastre esse papel no driver. ${s.mode === "thermal" && s.media !== "continuous" ? `Configure o GAP/marca de ${s.gapY} mm no driver; ele faz o avanço entre fileiras.` : ""}<br><button type="button" onclick="window.print()">Imprimir</button></aside>
 ${pages.map((cells, page) => `<section class="print-sheet" data-page="${page + 1}">${cells.join("")}</section>`).join("")}
 <script>
-(async()=>{const boxes=Array.from(document.querySelectorAll('.label-safe'));let imagesReady=false;const fit=()=>{let minScale=1,ready=imagesReady;for(const box of boxes){if(box.clientWidth<1||box.clientHeight<1){ready=false;continue}const content=box.firstElementChild;const scale=${calibration ? "1" : `Math.min(1,box.clientWidth/Math.max(1,content.scrollWidth),box.clientHeight/Math.max(1,content.scrollHeight))*${s.scale / 100}`};minScale=Math.min(minScale,scale);content.style.transform='translate('+Math.max(0,(box.clientWidth-content.offsetWidth*scale)/2)+'px,'+Math.max(0,(box.clientHeight-content.scrollHeight*scale)/2)+'px) scale('+scale+')';content.dataset.scale=String(scale)}if(ready){window.__labelsReady=true;window.dispatchEvent(new Event('labels-ready'));if(window.parent!==window)window.parent.postMessage({kind:'boxsys-label-fit',minScale},'*')}};const observer=new ResizeObserver(fit);boxes.forEach(box=>observer.observe(box));await Promise.all(Array.from(document.images).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve})));imagesReady=true;document.fonts.ready.then(fit);document.fonts.addEventListener('loadingdone',fit);fit()})();
+(async()=>{const boxes=Array.from(document.querySelectorAll('.label-safe'));let imagesReady=false;const fit=()=>{let minScale=1,ready=imagesReady;for(const box of boxes){if(box.clientWidth<1||box.clientHeight<1){ready=false;continue}const content=box.firstElementChild;const scale=${calibration ? "1" : `Math.min(1,box.clientWidth/Math.max(1,content.scrollWidth),box.clientHeight/Math.max(1,content.scrollHeight))*${s.scale / 100}`};minScale=Math.min(minScale,scale);const h=box.dataset.h,v=box.dataset.v,fx=h==='left'?0:h==='right'?1:.5,fy=v==='top'?0:v==='bottom'?1:.5;content.style.transform='translate('+Math.max(0,(box.clientWidth-content.offsetWidth*scale)*fx)+'px,'+Math.max(0,(box.clientHeight-content.scrollHeight*scale)*fy)+'px) scale('+scale+')';content.dataset.scale=String(scale)}if(ready){window.__labelsReady=true;window.dispatchEvent(new Event('labels-ready'));if(window.parent!==window)window.parent.postMessage({kind:'boxsys-label-fit',minScale},'*')}};const observer=new ResizeObserver(fit);boxes.forEach(box=>observer.observe(box));await Promise.all(Array.from(document.images).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve})));imagesReady=true;document.fonts.ready.then(fit);document.fonts.addEventListener('loadingdone',fit);fit()})();
 </script></body></html>`;
 }
 
