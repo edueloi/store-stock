@@ -159,11 +159,12 @@ export default function NfceAvulsaModal({ open, onClose, onEmitted }: { open: bo
             <option value="pix">PIX</option>
             <option value="debit">Cartão de débito</option>
             <option value="credit">Cartão de crédito</option>
+            <option value="crediario">Crediário (venda a prazo)</option>
           </Select>
         </div>
 
         <Alert variant="info">
-          Só emite a nota: não registra venda nem recebimento, não fatura, não baixa estoque e não mexe no caixa. A forma de pagamento vai apenas no XML da nota, porque a NFC-e exige esse campo.
+          Só emite a nota: não registra venda nem recebimento, não fatura, não baixa estoque e não mexe no caixa. A forma de pagamento (inclusive "Crediário") vai apenas no XML da nota, porque a NFC-e exige esse campo: nada é lançado no crediário do cliente.
           Se você lançar a venda depois, não emita a nota de novo para ela, senão o mesmo valor sai em duas notas.
         </Alert>
         {error && <Alert variant="error">{error}</Alert>}

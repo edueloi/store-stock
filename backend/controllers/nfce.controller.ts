@@ -283,7 +283,7 @@ export async function emitNfceForOrder(req: Request, res: Response) {
   }
 }
 
-const AVULSA_PAYMENTS = new Set(["money", "pix", "debit", "credit"]);
+const AVULSA_PAYMENTS = new Set(["money", "pix", "debit", "credit", "crediario"]);
 
 /**
  * NFC-e "avulsa": emitida direto da tela de Notas Fiscais, sem passar pelo PDV e sem registrar venda (o cliente ainda
