@@ -737,16 +737,15 @@ export async function downloadDanfe(req: Request, res: Response) {
       res.status(409).json({ error: `DANFE indisponível — a NFC-e deste pedido ainda não foi autorizada (status atual: ${invoice.status}).` });
       return;
     }
-    if (invoice.danfe_a4_path && fs.existsSync(invoice.danfe_a4_path) && !(await hasReceiptFooterSettings(tenantId))) {
+    // O DANFE A4 é sempre refeito a partir dos dados da nota (chave, protocolo, itens): assim as notas já emitidas também saem
+    // com o layout atual. O arquivo salvo na emissão fica só como reserva, se não houver dados para reconstruir.
+    const rebuilt = await rebuildDanfePdf(orderId, tenantId, invoice);
+    if (!rebuilt && invoice.danfe_a4_path && fs.existsSync(invoice.danfe_a4_path)) {
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `inline; filename="danfe-${invoice.access_key ?? orderId}.pdf"`);
       fs.createReadStream(invoice.danfe_a4_path).pipe(res);
       return;
     }
-
-    // Arquivo não existe neste servidor (comum quando a nota foi autorizada em outro
-    // ambiente, ex.: produção) — reconstrói o PDF a partir dos dados já salvos no banco.
-    const rebuilt = await rebuildDanfePdf(orderId, tenantId, invoice);
     if (!rebuilt) {
       res.status(404).json({ error: "O arquivo do DANFE não está disponível neste servidor e não há dados suficientes para reconstruí-lo." });
       return;
@@ -761,11 +760,10 @@ export async function downloadDanfe(req: Request, res: Response) {
 
 /** PDF do DANFE da NFC-e: do disco, ou reconstruído se o arquivo não estiver neste servidor. */
 async function loadNfceDanfePdf(orderId: number, tenantId: number, invoice: Parameters<typeof rebuildDanfePdf>[2]): Promise<Buffer | null> {
+  const rebuilt = await rebuildDanfePdf(orderId, tenantId, invoice);
+  if (rebuilt) return rebuilt;
   const withPath = invoice as { danfe_a4_path?: string | null };
-  if (withPath.danfe_a4_path && fs.existsSync(withPath.danfe_a4_path) && !(await hasReceiptFooterSettings(tenantId))) {
-    return fs.readFileSync(withPath.danfe_a4_path);
-  }
-  return (await rebuildDanfePdf(orderId, tenantId, invoice)) ?? null;
+  return withPath.danfe_a4_path && fs.existsSync(withPath.danfe_a4_path) ? fs.readFileSync(withPath.danfe_a4_path) : null;
 }
 
 // Envia o DANFE da NFC-e por e-mail (texto simples + PDF anexado), igual ao da NFS-e.
