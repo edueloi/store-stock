@@ -281,7 +281,15 @@ export async function generateDanfeA4Pdf(input: DanfeInput): Promise<Buffer> {
     void colorPrimary;
 
     const pageTop = doc.y;
-    doc.rect(30, pageTop, doc.page.width - 60, doc.page.height - pageTop - 30).lineWidth(1).strokeColor(colorBorder).stroke();
+    const drawPageFrame = (top = pageTop) => {
+      doc.rect(30, top, doc.page.width - 60, doc.page.height - top - 30).lineWidth(1).strokeColor(colorBorder).stroke();
+    };
+    drawPageFrame();
+    // Reserva espaço para o próximo bloco: se não cabe na página, abre outra (com moldura) em vez de deixar o texto
+    // cair sozinho no topo de uma página em branco.
+    const ensureSpace = (h: number) => {
+      if (doc.y + h > doc.page.height - 56) { doc.addPage(); drawPageFrame(30); doc.y = 42; }
+    };
 
     const headerTop = pageTop + 10;
     if (input.logoBuffer) {
@@ -331,14 +339,18 @@ export async function generateDanfeA4Pdf(input: DanfeInput): Promise<Buffer> {
       doc.fillColor(colorText);
     }
 
-    function fieldRow(fields: { label: string; value?: string | null }[]) {
-      const colWidth = pageWidth / fields.length;
+    function fieldRow(fields: { label: string; value?: string | null }[], widths?: number[]) {
       const y = doc.y;
+      let x = 36;
+      let bottom = y;
       fields.forEach((f, i) => {
-        const x = 36 + i * colWidth;
-        doc.font("Helvetica").fontSize(7).fillColor(colorMuted).text(f.label.toUpperCase(), x, y, { width: colWidth - 8, characterSpacing: 0.3 });
-        doc.font("Helvetica-Bold").fontSize(9.5).fillColor(colorText).text(f.value || "—", x, doc.y + 1, { width: colWidth - 8 });
+        const colWidth = pageWidth * (widths?.[i] ?? 1 / fields.length);
+        doc.font("Helvetica").fontSize(7).fillColor(colorMuted).text(f.label.toUpperCase(), x, y, { width: colWidth - 10, characterSpacing: 0.3 });
+        doc.font("Helvetica-Bold").fontSize(9.5).fillColor(colorText).text(f.value || "—", x, doc.y + 1, { width: colWidth - 10 });
+        bottom = Math.max(bottom, doc.y);
+        x += colWidth;
       });
+      doc.y = bottom;
       doc.moveDown(0.9);
     }
 
@@ -354,55 +366,75 @@ export async function generateDanfeA4Pdf(input: DanfeInput): Promise<Buffer> {
     }
 
     sectionTitle("Consumidor");
-    doc.font("Helvetica-Bold").fontSize(9.5).fillColor(colorText).text(input.customerLabel, 36, doc.y, { width: pageWidth });
-    doc.moveDown(0.6);
+    const consumerText = String(input.customerLabel || "").replace(/^CONSUMIDOR:\s*/i, "").trim();
+    const consumerDoc = /^CONSUMIDOR:/i.test(String(input.customerLabel || ""))
+      ? consumerText.match(/(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})\s*$/)
+      : null;
+    if (consumerDoc) {
+      fieldRow([
+        { label: "Nome / razão social", value: consumerText.slice(0, consumerDoc.index).trim() },
+        { label: "CPF/CNPJ", value: consumerDoc[1] },
+      ], [0.66, 0.34]);
+    } else {
+      doc.font("Helvetica-Bold").fontSize(9.5).fillColor(colorText).text(consumerText || String(input.customerLabel || ""), 36, doc.y, { width: pageWidth });
+      doc.moveDown(0.6);
+    }
 
     sectionTitle("Itens");
-    const tableY = doc.y;
     const cols = [
-      { label: "Cód.", width: 0.12 },
-      { label: "Descrição", width: 0.44 },
-      { label: "Qtd.", width: 0.12 },
-      { label: "Unit.", width: 0.16 },
-      { label: "Total", width: 0.16 },
+      { label: "Item", width: 0.07, align: "left" as const },
+      { label: "Descrição", width: 0.45, align: "left" as const },
+      { label: "Qtd.", width: 0.12, align: "right" as const },
+      { label: "Valor unit. (R$)", width: 0.18, align: "right" as const },
+      { label: "Valor total (R$)", width: 0.18, align: "right" as const },
     ];
-    let cx = 36;
-    doc.font("Helvetica-Bold").fontSize(7).fillColor(colorMuted);
-    cols.forEach((c) => {
-      const w = pageWidth * c.width;
-      doc.text(c.label.toUpperCase(), cx, tableY, { width: w, characterSpacing: 0.3 });
-      cx += w;
-    });
-    doc.moveDown(0.4);
-    doc.moveTo(36, doc.y).lineTo(36 + pageWidth, doc.y).lineWidth(0.5).strokeColor(colorBorder).stroke();
-    doc.moveDown(0.3);
+    const colX: number[] = [];
+    { let x = 36; for (const c of cols) { colX.push(x); x += pageWidth * c.width; } }
+    const colW = (i: number) => pageWidth * cols[i].width - 10;
+    const drawTableHeader = () => {
+      const y = doc.y;
+      doc.rect(36, y, pageWidth, 17).fill("#e2e8f0");
+      doc.font("Helvetica-Bold").fontSize(7).fillColor(colorText);
+      cols.forEach((c, i) => doc.text(c.label.toUpperCase(), colX[i] + 5, y + 5.5, { width: colW(i), align: c.align, characterSpacing: 0.3, lineBreak: false }));
+      doc.moveTo(36, y + 17).lineTo(36 + pageWidth, y + 17).lineWidth(0.8).strokeColor(colorBorder).stroke();
+      doc.y = y + 17;
+    };
+    drawTableHeader();
 
     let totalQuantity = 0;
-    input.items.forEach((item) => {
+    input.items.forEach((item, idx) => {
       totalQuantity += item.quantity;
-      const rowY = doc.y;
-      cx = 36;
-      const values = [
-        item.code || "—",
-        item.name,
-        `${item.quantity} ${item.unit}`,
-        formatMoney(item.unitPrice),
-        formatMoney(item.total),
-      ];
-      doc.font("Helvetica").fontSize(8).fillColor(colorText);
-      cols.forEach((c, i) => {
-        const w = pageWidth * c.width;
-        doc.text(values[i], cx, rowY, { width: w - 4 });
-        cx += w;
-      });
-      doc.moveDown(0.5);
+      const codeText = item.code ? `Cód.: ${item.code}` : "";
+      doc.font("Helvetica-Bold").fontSize(8.5);
+      const nameH = doc.heightOfString(item.name, { width: colW(1) });
+      doc.font("Helvetica").fontSize(6.5);
+      const codeH = codeText ? doc.heightOfString(codeText, { width: colW(1) }) + 1.5 : 0;
+      const rowH = Math.max(nameH + codeH, 11) + 11;
+      if (doc.y + rowH > doc.page.height - 70) {
+        doc.addPage();
+        drawPageFrame(30);
+        doc.y = 42;
+        drawTableHeader();
+      }
+      const y = doc.y;
+      if (idx % 2 === 1) doc.rect(36, y, pageWidth, rowH - 0.4).fill("#f8fafc");
+      const ty = y + 5.5;
+      doc.font("Helvetica").fontSize(8).fillColor(colorMuted).text(String(idx + 1).padStart(2, "0"), colX[0] + 5, ty, { width: colW(0), lineBreak: false });
+      doc.font("Helvetica-Bold").fontSize(8.5).fillColor(colorText).text(item.name, colX[1] + 5, ty, { width: colW(1) });
+      if (codeText) doc.font("Helvetica").fontSize(6.5).fillColor(colorMuted).text(codeText, colX[1] + 5, ty + nameH + 1.5, { width: colW(1) });
+      doc.font("Helvetica").fontSize(8.5).fillColor(colorText);
+      doc.text(`${item.quantity} ${item.unit}`, colX[2] + 5, ty, { width: colW(2), align: "right", lineBreak: false });
+      doc.text(formatMoney(item.unitPrice), colX[3] + 5, ty, { width: colW(3), align: "right", lineBreak: false });
+      doc.font("Helvetica-Bold").text(formatMoney(item.total), colX[4] + 5, ty, { width: colW(4), align: "right", lineBreak: false });
+      doc.moveTo(36, y + rowH).lineTo(36 + pageWidth, y + rowH).lineWidth(0.4).strokeColor("#cbd5e1").stroke();
+      doc.y = y + rowH;
     });
-    doc.moveTo(36, doc.y).lineTo(36 + pageWidth, doc.y).lineWidth(0.5).strokeColor(colorBorder).stroke();
-    doc.moveDown(0.3);
-    doc.font("Helvetica").fontSize(7).fillColor(colorMuted)
-      .text(`Qtde. total de itens: ${totalQuantity}`, 36, doc.y, { width: pageWidth });
+    doc.moveDown(0.4);
+    doc.font("Helvetica").fontSize(7.5).fillColor(colorMuted)
+      .text(`Qtde. total de itens: ${totalQuantity}`, 36, doc.y, { width: pageWidth, align: "right" });
     doc.moveDown(0.6);
 
+    ensureSpace(120);
     sectionTitle("Valores");
     const vProdTotal = input.items.reduce((sum, item) => sum + item.total, 0);
     const surcharge = input.surchargeAmount != null && input.surchargeAmount > 0.009 ? input.surchargeAmount : null;
@@ -437,19 +469,20 @@ export async function generateDanfeA4Pdf(input: DanfeInput): Promise<Buffer> {
       doc.moveDown(0.6);
     }
 
+    ensureSpace(100);
     sectionTitle("Identificação da NFC-e");
     fieldRow([
       { label: "Data/hora de emissão", value: input.emittedAt.toLocaleString("pt-BR") },
       { label: "Protocolo de autorização", value: input.protocol || "—" },
     ]);
     doc.font("Helvetica").fontSize(7).fillColor(colorMuted).text("CHAVE DE ACESSO", 36, doc.y, { characterSpacing: 0.3 });
-    doc.font("Helvetica-Bold").fontSize(9.5).fillColor(colorText).text(input.chaveAcesso, 36, doc.y + 1, { width: pageWidth });
+    doc.font("Helvetica-Bold").fontSize(9.5).fillColor(colorText).text(input.chaveAcesso.replace(/(\d{4})(?=\d)/g, "$1 "), 36, doc.y + 1, { width: pageWidth });
     doc.moveDown(0.8);
 
     const receiptFooterHeight = input.receiptFooter
       ? 32 + (input.receiptFooter.title ? 14 : 0) + doc.font("Helvetica").fontSize(9).heightOfString(input.receiptFooter.message, { width: pageWidth - 24 })
       : 0;
-    if (input.receiptFooter && doc.y + 116 + receiptFooterHeight > doc.page.height - 60) doc.addPage();
+    ensureSpace(116 + receiptFooterHeight);
     const footerY = doc.y + 6;
     doc.moveTo(36, footerY).lineTo(doc.page.width - 36, footerY).strokeColor(colorBorder).lineWidth(1).stroke();
 
