@@ -8,7 +8,9 @@ import type { ImportedLine } from "./ConsignmentImport";
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const fmtMoney = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-interface CustomerOpt { id: number; name: string }
+interface CustomerOpt { id: number; name: string; legal_name?: string | null; document?: string | null }
+/** Cliente escolhido no crediário: vai como destinatário da nota (nome e CPF/CNPJ do cadastro). */
+export interface ImportedCustomer { id: number; name: string; document: string }
 interface DebtItem { id: number | string; product_id: number | null; name: string | null; ncm?: string | null; quantity: number; unit_price: string | number }
 interface Debt {
   id: number; description: string; amount: string | number; amount_paid: string | number; status: string; created_at: string;
@@ -24,7 +26,7 @@ const totalOf = (d: Debt) => goods(d).reduce((s, i) => s + i.quantity * Number(i
  * Traz para a nota os itens das vendas no crediário de um cliente (ex.: tudo que foi vendido no mês para a mesma empresa),
  * somando o mesmo item com o mesmo preço numa linha só. Não altera as vendas nem o crediário: é só para montar a nota.
  */
-export default function CrediarioImport({ onImport }: { onImport: (lines: ImportedLine[]) => void }) {
+export default function CrediarioImport({ onImport }: { onImport: (lines: ImportedLine[], customer?: ImportedCustomer) => void }) {
   const [open, setOpen] = useState(false);
   const [customers, setCustomers] = useState<CustomerOpt[] | null>(null);
   const [customerId, setCustomerId] = useState("");
@@ -78,7 +80,8 @@ export default function CrediarioImport({ onImport }: { onImport: (lines: Import
         else merged.set(key, { ...base, quantity: i.quantity, unitPrice: price });
       }
     }
-    onImport([...merged.values()]);
+    const c = (customers ?? []).find((x) => String(x.id) === customerId);
+    onImport([...merged.values()], c ? { id: c.id, name: c.legal_name || c.name, document: String(c.document ?? "").replace(/\D/g, "") } : undefined);
     setPicked(new Set());
     setOpen(false);
   };

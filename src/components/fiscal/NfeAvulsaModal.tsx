@@ -5,7 +5,7 @@ import { Alert, Button, Input, ModalFooter } from "../ui";
 import Combobox from "../ui/Combobox";
 import Modal from "../ui/Modal";
 import ConsignmentImport, { type ImportedLine } from "./ConsignmentImport";
-import CrediarioImport from "./CrediarioImport";
+import CrediarioImport, { type ImportedCustomer } from "./CrediarioImport";
 
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const fmtMoney = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -25,12 +25,13 @@ const newRow = (): Row => ({ key: ++rowKey, productId: "", name: "", ncm: "", qu
 export default function NfeAvulsaModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (orderId: number) => void }) {
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const [products, setProducts] = useState<ProductOpt[]>([]);
+  const [customer, setCustomer] = useState<ImportedCustomer | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!open) return;
-    setRows([newRow()]); setError(""); setSaving(false);
+    setRows([newRow()]); setCustomer(null); setError(""); setSaving(false);
     let alive = true;
     fetch("/api/products", { headers: authHeader() })
       .then((r) => (r.ok ? r.json() : []))
@@ -44,7 +45,11 @@ export default function NfeAvulsaModal({ open, onClose, onCreated }: { open: boo
     [products],
   );
 
-  const importLines = (lines: ImportedLine[]) => setRows((rs) => [
+  const importLines = (lines: ImportedLine[], c?: ImportedCustomer) => {
+    if (c) setCustomer(c); // vira o destinatário já preenchido na próxima etapa
+    addRows(lines);
+  };
+  const addRows = (lines: ImportedLine[]) => setRows((rs) => [
     ...rs.filter((r) => r.productId || r.name.trim() || r.unitPrice),
     ...lines.map((l) => ({ ...newRow(), productId: l.productId ? String(l.productId) : "", name: l.productId ? "" : (l.name ?? ""), ncm: l.productId ? "" : (l.ncm ?? ""), quantity: String(l.quantity), unitPrice: l.unitPrice.toFixed(2).replace(".", ",") })),
   ]);
@@ -64,7 +69,7 @@ export default function NfeAvulsaModal({ open, onClose, onCreated }: { open: boo
         ...(r.productId ? { product_id: Number(r.productId) } : { name: r.name.trim(), ncm: r.ncm.replace(/\D/g, "") }),
         quantity: Math.floor(toNum(r.quantity)), unit_price: toNum(r.unitPrice),
       }));
-      const res = await fetch("/api/nfe/avulsa", { method: "POST", headers: { ...authHeader(), "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+      const res = await fetch("/api/nfe/avulsa", { method: "POST", headers: { ...authHeader(), "Content-Type": "application/json" }, body: JSON.stringify({ items, customer_id: customer?.id }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError(d?.error || "Não foi possível criar a NF-e."); return; }
       onCreated(d.order_id);
@@ -89,7 +94,13 @@ export default function NfeAvulsaModal({ open, onClose, onCreated }: { open: boo
     >
       <div className="space-y-3">
         <CrediarioImport onImport={importLines} />
-        <ConsignmentImport onImport={importLines} />
+        <ConsignmentImport onImport={addRows} />
+        {customer && (
+          <div className="flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] text-blue-900">
+            <span className="min-w-0 flex-1 truncate"><b>Destinatário da nota:</b> {customer.name}</span>
+            <button type="button" className="text-[12px] font-medium underline" onClick={() => setCustomer(null)}>Remover</button>
+          </div>
+        )}
         {rows.map((r, i) => (
           <div key={r.key} className="rounded-xl border border-slate-200 p-3">
             <div className="mb-2 flex items-center justify-between">

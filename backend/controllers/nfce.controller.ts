@@ -297,7 +297,7 @@ export async function emitNfceAvulsa(req: Request, res: Response) {
     const tenantId = getTenantId(req);
     const body = (req.body ?? {}) as {
       items?: { product_id?: number; name?: string; ncm?: string; quantity?: number; unit_price?: number }[];
-      customer_document?: string; payment_method?: string;
+      customer_document?: string; customer_id?: number; payment_method?: string;
     };
     const raw = Array.isArray(body.items) ? body.items : [];
     if (raw.length === 0) { res.status(422).json({ error: "Adicione pelo menos um item à NFC-e." }); return; }
@@ -309,6 +309,21 @@ export async function emitNfceAvulsa(req: Request, res: Response) {
       if (documentError) { res.status(422).json({ error: documentError }); return; }
     }
     const payment = AVULSA_PAYMENTS.has(String(body.payment_method)) ? String(body.payment_method) : "money";
+
+    // Cliente escolhido (ex.: a empresa do crediário): vai como destinatário da nota (nome no DANFE e, se o CPF/CNPJ não foi digitado, o do cadastro)
+    let customer: { id: number; name: string; legal_name: string | null; document: string | null } | null = null;
+    if (body.customer_id) {
+      customer = await prisma.customer.findFirst({ where: { id: Number(body.customer_id), tenant_id: tenantId }, select: { id: true, name: true, legal_name: true, document: true } });
+      if (!customer) { res.status(404).json({ error: "Cliente não encontrado." }); return; }
+    }
+    // sem CPF/CNPJ digitado, usa o do cadastro do cliente — e confere antes de emitir, para a SEFAZ não recusar a nota
+    let orderDocument = document;
+    if (!orderDocument && customer?.document) {
+      const registry = onlyDigits(customer.document);
+      const registryError = registry ? cpfCnpjError(registry) : null;
+      if (registryError) { res.status(422).json({ error: `O CPF/CNPJ do cadastro de "${customer.legal_name || customer.name}" é inválido (${registryError}). Corrija o cadastro ou digite o documento na nota.` }); return; }
+      orderDocument = registry;
+    }
 
     const productIds = [...new Set(raw.map((i) => Number(i.product_id)).filter((n) => n > 0))];
     const products = productIds.length
@@ -345,7 +360,8 @@ export async function emitNfceAvulsa(req: Request, res: Response) {
     const total = Math.round(items.reduce((s, i) => s + i.quantity * i.unit_price, 0) * 100) / 100;
     const order = await prisma.order.create({
       data: {
-        tenant_id: tenantId, customer_document: document || null, issuer_id: issuerPick.id ?? null,
+        tenant_id: tenantId, customer_document: orderDocument || null, issuer_id: issuerPick.id ?? null,
+        customer_id: customer?.id ?? null, customer_name: customer ? (customer.legal_name || customer.name) : null,
         // status próprio ("nfe_avulsa", não "completed"): não é venda — fica fora de Pedidos, caixa, metas e relatórios de vendas
         order_label: "NFC-e avulsa", status: "nfe_avulsa", order_type: "products", sales_channel: "nfce_avulsa",
         total_amount: total, gross_amount: total, payment_method: `${payment}:${total.toFixed(2)}`,

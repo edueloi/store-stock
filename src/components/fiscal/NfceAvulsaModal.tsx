@@ -5,7 +5,7 @@ import { Alert, Button, Input, ModalFooter, Select } from "../ui";
 import Combobox from "../ui/Combobox";
 import Modal from "../ui/Modal";
 import ConsignmentImport, { type ImportedLine } from "./ConsignmentImport";
-import CrediarioImport from "./CrediarioImport";
+import CrediarioImport, { type ImportedCustomer } from "./CrediarioImport";
 import { cpfCnpjError, formatCpfCnpj, onlyDigits } from "../../../shared/cpfCnpj";
 
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
@@ -27,13 +27,14 @@ export default function NfceAvulsaModal({ open, onClose, onEmitted }: { open: bo
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const [products, setProducts] = useState<ProductOpt[]>([]);
   const [document, setDocument] = useState("");
+  const [customer, setCustomer] = useState<ImportedCustomer | null>(null);
   const [payment, setPayment] = useState("money");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!open) return;
-    setRows([newRow()]); setDocument(""); setPayment("money"); setError(""); setSaving(false);
+    setRows([newRow()]); setDocument(""); setCustomer(null); setPayment("money"); setError(""); setSaving(false);
     let alive = true;
     fetch("/api/products", { headers: authHeader() })
       .then((r) => (r.ok ? r.json() : []))
@@ -47,7 +48,12 @@ export default function NfceAvulsaModal({ open, onClose, onEmitted }: { open: bo
     [products],
   );
 
-  const importLines = (lines: ImportedLine[]) => setRows((rs) => [
+  const importLines = (lines: ImportedLine[], c?: ImportedCustomer) => {
+    // o cliente do crediário vira o destinatário da nota: sem isso ela sairia como "consumidor não identificado"
+    if (c) { setCustomer(c); if (c.document) setDocument(formatCpfCnpj(c.document.slice(0, 14))); }
+    addRows(lines);
+  };
+  const addRows = (lines: ImportedLine[]) => setRows((rs) => [
     ...rs.filter((r) => r.productId || r.name.trim() || r.unitPrice),
     ...lines.map((l) => ({ ...newRow(), productId: l.productId ? String(l.productId) : "", name: l.productId ? "" : (l.name ?? ""), ncm: l.productId ? "" : (l.ncm ?? ""), quantity: String(l.quantity), unitPrice: l.unitPrice.toFixed(2).replace(".", ",") })),
   ]);
@@ -75,7 +81,7 @@ export default function NfceAvulsaModal({ open, onClose, onEmitted }: { open: bo
       }));
       const res = await fetch("/api/nfce/avulsa", {
         method: "POST", headers: { ...authHeader(), "Content-Type": "application/json" },
-        body: JSON.stringify({ items, customer_document: onlyDigits(document) || undefined, payment_method: payment }),
+        body: JSON.stringify({ items, customer_document: onlyDigits(document) || undefined, customer_id: customer?.id, payment_method: payment }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError(d?.error || "Não foi possível emitir a NFC-e."); return; }
@@ -101,7 +107,19 @@ export default function NfceAvulsaModal({ open, onClose, onEmitted }: { open: bo
     >
       <div className="space-y-3">
         <CrediarioImport onImport={importLines} />
-        <ConsignmentImport onImport={importLines} />
+        <ConsignmentImport onImport={addRows} />
+        {customer && (
+          <div className="flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[13px] text-blue-900">
+            <span className="min-w-0 flex-1 truncate"><b>Destinatário da nota:</b> {customer.name}{customer.document ? ` · ${formatCpfCnpj(customer.document)}` : ""}</span>
+            <button type="button" className="text-[12px] font-medium underline" onClick={() => setCustomer(null)}>Remover</button>
+          </div>
+        )}
+        {customer && onlyDigits(customer.document).length === 0 && !onlyDigits(document) && (
+          <Alert variant="warning">O cadastro de {customer.name} está sem CPF/CNPJ, então a nota sairia como "consumidor não identificado". Informe o documento abaixo ou complete o cadastro do cliente.</Alert>
+        )}
+        {onlyDigits(document).length === 14 && (
+          <Alert variant="warning">A NFC-e é nota de consumidor final. Empresas (como a Unimed) costumam exigir NF-e: se for o caso, use <b>Nova NF-e</b> na aba NF-e, que já traz o cliente e os mesmos itens do crediário.</Alert>
+        )}
         {rows.map((r, i) => (
           <div key={r.key} className="rounded-xl border border-slate-200 p-3">
             <div className="mb-2 flex items-center justify-between">
