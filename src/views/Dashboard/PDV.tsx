@@ -35,6 +35,7 @@ import { buildWarrantyDocumentHtml, type WarrantyPolicy } from "../../lib/warran
 import OpenCashSessionScreen from "../../components/pdv/OpenCashSessionScreen";
 import CloseCashSessionModal from "../../components/pdv/CloseCashSessionModal";
 import DebtPaymentReceiptModal from "../../components/pdv/DebtPaymentReceiptModal";
+import CrediarioBulkPay from "../../components/pdv/CrediarioBulkPay";
 import PaymentLinkModal from "../../components/pdv/PaymentLinkModal";
 import HeldSalesDrawer from "../../components/pdv/HeldSalesDrawer";
 import SaleHistoryDrawer from "../../components/pdv/SaleHistoryDrawer";
@@ -244,6 +245,8 @@ export default function PDV() {
   const [crediarioDebts, setCrediarioDebts] = useState<CustomerDebtLite[]>([]);
   const [crediarioLoading, setCrediarioLoading] = useState(false);
   const [crediarioReceipt, setCrediarioReceipt] = useState<DebtPaymentReceipt | null>(null);
+  const [crediarioBulkOpen, setCrediarioBulkOpen] = useState(false); // "Receber várias dívidas de uma vez"
+  const [crediarioBulkNotice, setCrediarioBulkNotice] = useState(""); // aviso quando o lote parou no meio (sobrevive à recarga)
   const crediarioPaymentInFlight = useRef(false);
   const [crediarioExpandedId, setCrediarioExpandedId] = useState<number | null>(null);
   const [crediarioPayAmount, setCrediarioPayAmount] = useState<Record<number, string>>({});
@@ -1391,7 +1394,7 @@ export default function PDV() {
   // Reset dos states de busca ao fechar o drawer de crediário
   useEffect(() => {
     if (!showCrediarioModal) {
-      setCrediarioSearch(""); setCrediarioCustomer(null); setCrediarioDebts([]);
+      setCrediarioSearch(""); setCrediarioCustomer(null); setCrediarioDebts([]); setCrediarioBulkOpen(false);
       setCrediarioExpandedId(null); setCrediarioPayAmount({}); setCrediarioPaySegments({});
     }
   }, [showCrediarioModal]);
@@ -4600,7 +4603,7 @@ export default function PDV() {
                 {crediarioFilteredCustomers.length > 0 && !crediarioCustomer && (
                   <div className="mt-2 border border-slate-200 rounded-lg overflow-hidden max-h-40 overflow-y-auto">
                     {crediarioFilteredCustomers.slice(0, 8).map((c) => (
-                      <button key={c.id} onClick={() => { loadCrediarioCustomer(c); setCrediarioSearch(""); }}
+                      <button key={c.id} onClick={() => { loadCrediarioCustomer(c); setCrediarioSearch(""); setCrediarioBulkOpen(false); }}
                         className="w-full text-left px-3 py-2 hover:bg-slate-50 text-[12px] font-semibold text-slate-700 border-b border-slate-50 last:border-0">
                         {c.name} {c.phone && <span className="text-slate-400 font-normal">· {c.phone}</span>}
                       </button>
@@ -4624,12 +4627,32 @@ export default function PDV() {
                         <p className="text-[12px] font-semibold text-slate-800">{crediarioCustomer.name}</p>
                         <p className="text-[11px] text-slate-400">{crediarioCustomer.phone}</p>
                       </div>
-                      <Button variant="ghost" size="lg" onClick={() => { setCrediarioCustomer(null); setCrediarioDebts([]); }}>Trocar</Button>
+                      <Button variant="ghost" size="lg" onClick={() => { setCrediarioCustomer(null); setCrediarioDebts([]); setCrediarioBulkOpen(false); }}>Trocar</Button>
                     </div>
-                    {crediarioDebts.filter((d) => d.status === "open").length === 0 ? (
+                    {crediarioBulkOpen ? (
+                      <CrediarioBulkPay
+                        customer={crediarioCustomer}
+                        debts={crediarioDebts}
+                        token={localStorage.getItem("token") || ""}
+                        cardFees={cardFees}
+                        maxInstallments={maxInstallments}
+                        enabledBrands={enabledBrands}
+                        pmLabel={PM_LABEL}
+                        busy={crediarioPaying !== null || crediarioPayingInstallmentId !== null}
+                        onCancel={() => setCrediarioBulkOpen(false)}
+                        notice={crediarioBulkNotice}
+                        onPaid={(receipt, allPaid, notice) => { setCrediarioReceipt(receipt); setCrediarioBulkNotice(notice ?? ""); if (allPaid) setCrediarioBulkOpen(false); void loadCrediarioCustomer(crediarioCustomer); }}
+                      />
+                    ) : crediarioDebts.filter((d) => d.status === "open").length === 0 ? (
                       <div className="text-center py-10 text-[11px] font-semibold text-emerald-600">Sem dívidas em aberto ✓</div>
                     ) : (
-                      crediarioDebts.filter((d) => d.status === "open").map((d) => {
+                      <>
+                      {crediarioDebts.filter((d) => d.status === "open").length >= 2 && (
+                        <Button variant="outline" size="lg" fullWidth onClick={() => { setCrediarioBulkNotice(""); setCrediarioBulkOpen(true); }}>
+                          Receber várias de uma vez ({crediarioDebts.filter((d) => d.status === "open").length} dívidas · R$ {crediarioDebts.filter((d) => d.status === "open").reduce((sum, d) => sum + Number(d.amount) - Number(d.amount_paid), 0).toFixed(2)})
+                        </Button>
+                      )}
+                      {crediarioDebts.filter((d) => d.status === "open").map((d) => {
                         const remaining = Number(d.amount) - Number(d.amount_paid);
                         const isExpanded = crediarioExpandedId === d.id;
                         return (
@@ -4752,7 +4775,8 @@ export default function PDV() {
                             )}
                           </div>
                         );
-                      })
+                      })}
+                      </>
                     )}
                   </>
                 )}
