@@ -1,3 +1,4 @@
+import { friendlyA3Error } from "../services/nfce/a3-errors";
 import fs from "fs";
 import { activeIssuerId, issuerClause, issuerForNote, fiscalTenant, bumpNextNumber } from "../utils/issuers";
 import path from "path";
@@ -138,7 +139,7 @@ export async function getNfceByOrder(req: Request, res: Response) {
       res.status(404).json({ error: "Nota fiscal não encontrada para este pedido" });
       return;
     }
-    res.json(invoice);
+    res.json(invoice.rejection_reason ? { ...invoice, rejection_reason: friendlyA3Error(invoice.rejection_reason) } : invoice);
   } catch {
     res.status(500).json({ error: "Failed to fetch NFC-e" });
   }
@@ -904,7 +905,8 @@ export async function listNfce(req: Request, res: Response) {
       prisma.nfceInvoice.count({ where: { tenant_id: tenantId, AND: await issuerClause(req, tenantId) } }),
     ]);
 
-    res.json({ invoices, total, page, pageSize });
+    const shown = invoices.map((inv) => (inv.rejection_reason ? { ...inv, rejection_reason: friendlyA3Error(inv.rejection_reason) } : inv));
+    res.json({ invoices: shown, total, page, pageSize });
   } catch {
     res.status(500).json({ error: "Failed to list NFC-e invoices" });
   }

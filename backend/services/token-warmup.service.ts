@@ -1,13 +1,14 @@
 import { prisma } from "../config/prisma";
 import { askAgent } from "./fiscal-agent.service";
 import { isA3Path, parseA3 } from "./nfce/signer";
+import { friendlyA3Error } from "./nfce/a3-errors";
 import { emitirNfce } from "./nfce/emitir";
 import { emitToTenant, isTerminalOnline } from "./realtime.service";
 
 // Certificado A3: conecta o token (PIN) ANTES da venda e reenvia sozinho as NFC-e que falharam por causa do token.
 // "Conectar" = pedir ao app desktop uma assinatura de 3 bytes: o app abre a janela do PIN se precisar e a sessão fica valendo o dia todo.
 
-const TOKEN_ERR = /token|\bPIN\b|certificado A3|n[ãa]o terminou a tempo|n[ãa]o respondeu a tempo|desconectado|sess[ãa]o do certificado|chave privada|smart ?card|cart[ãa]o/i;
+const TOKEN_ERR = /token|\bPIN\b|conjunto de chaves|keyset|GetRSAPrivateKey|certificado A3|n[ãa]o terminou a tempo|n[ãa]o respondeu a tempo|desconectado|sess[ãa]o do certificado|chave privada|smart ?card|cart[ãa]o/i;
 const running = new Set<number>();
 const lastAuto = new Map<string, number>();
 
@@ -45,7 +46,7 @@ export async function warmupToken(tenantId: number): Promise<{ ok: boolean; a3: 
   running.add(tenantId);
   try {
     const r = await askAgent(terminalUid, "sign", { thumbprint, dataBase64: Buffer.from([1, 2, 3]).toString("base64"), hash: "SHA1" }, 130_000);
-    if (!r.ok) return { ok: false, a3: true, error: r.error };
+    if (!r.ok) return { ok: false, a3: true, error: friendlyA3Error(String(r.error ?? "")) };
     return { ok: true, a3: true, retried: await retryTokenFailedNfce(tenantId) };
   } finally { running.delete(tenantId); }
 }

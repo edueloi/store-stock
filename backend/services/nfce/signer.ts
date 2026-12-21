@@ -1,3 +1,4 @@
+import { isA3KeysetError } from "./a3-errors";
 import fs from "fs";
 import path from "path";
 import forge from "node-forge";
@@ -145,7 +146,14 @@ function assinarElementoRemoto(xml: string, localName: string, id: string, cert:
     getAlgorithmName() { return "http://www.w3.org/2000/09/xmldsig#rsa-sha1"; }
     getSignature(signedInfo: unknown, _key: unknown, callback?: (err: Error | null, sig?: string) => void): unknown {
       const data = Buffer.from(String(signedInfo), "utf8");
-      void askAgent(remote.terminalUid, "sign", { thumbprint: remote.thumbprint, dataBase64: data.toString("base64"), hash: "SHA1" }).then((r) => {
+      const payload = { thumbprint: remote.thumbprint, dataBase64: data.toString("base64"), hash: "SHA1" };
+      // "O conjunto de chaves não está definido": o app derruba a sessão do token ao falhar, então UMA nova tentativa reabre a chave
+      // (resolve o token que foi retirado e recolocado com o app aberto). Se o token continua fora, o erro volta e a nota fica para reenvio.
+      void askAgent(remote.terminalUid, "sign", payload).then(async (first) => {
+        if (first.ok || !isA3KeysetError(String(first.error ?? ""))) return first;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        return askAgent(remote.terminalUid, "sign", payload);
+      }).then((r) => {
         if (r.ok && typeof r.signature === "string") callback?.(null, r.signature);
         else callback?.(new Error(String(r.error || "O app não conseguiu assinar com o certificado A3.")));
       });

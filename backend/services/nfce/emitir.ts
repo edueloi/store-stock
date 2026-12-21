@@ -12,6 +12,7 @@ import { decryptSecret } from "../../utils/secretCrypto";
 import { normalizePaymentMethodString } from "../../utils/payment-method";
 import { buildNfceXml, type PaymentSegment } from "./xmlBuilder";
 import { loadPfx, assinarNfceAsync } from "./signer";
+import { friendlyA3Error } from "./a3-errors";
 import { callSefazSoap, extractProtTag } from "./soapClient";
 import { buildQrCodeUrl, buildUrlChave } from "./qrcode";
 import { generateDanfePdf, generateDanfeA4Pdf, formatCpfCnpjDanfe, type DanfeInput } from "./danfe";
@@ -439,7 +440,7 @@ async function emitirNfceCore(orderId: number, opts: EmitirNfceOpts = {}): Promi
       }
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = friendlyA3Error(err instanceof Error ? err.message : String(err));
     console.error(`[emitirNfce] erro — tenant=${tenant.id} order=${orderId}:`, err);
     await prisma.nfceInvoice.update({
       where: { id: invoice.id },
