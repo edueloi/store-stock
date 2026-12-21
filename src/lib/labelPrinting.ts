@@ -181,6 +181,56 @@ export function calibrationContents(s: LabelPrintSettings) {
   return Array.from({ length: s.columns * 2 }, (_, i) => `<svg class="calibration-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g.contentWidth} ${g.contentHeight}" preserveAspectRatio="xMinYMin meet"><text x="0" y="${font}" font-size="${font}">Teste ${Math.floor(i / s.columns) + 1} / coluna ${i % s.columns + 1}</text><text x="0" y="${font * 2.2}" font-size="${font * .8}">${s.width} x ${s.height} mm / linha ${length} mm</text><path d="M0 ${y - 1} V${y} H${length} V${y - 1}" fill="none" stroke="black" stroke-width="0.15"/></svg>`);
 }
 
+/** Campos de medida que a prévia consegue destacar (o campo em edição fica em laranja). */
+export type LabelField = "marginLeft" | "marginRight" | "marginTop" | "marginBottom" | "gapX" | "gapY" | "width" | "height" | "columns" | "paperWidth" | "paperHeight" | "safety" | "offsetX" | "offsetY" | "scale" | "skip";
+const mm = (n: number) => `${Number.isFinite(n) ? +n.toFixed(2) : 0} mm`;
+export const LABEL_FIELD_INFO: Record<LabelField, { title: string; help: (s: LabelPrintSettings) => string }> = {
+  marginLeft: { title: "Margem esquerda", help: s => `Espaço entre a borda esquerda do papel e a primeira coluna: ${mm(s.marginLeft)}.` },
+  marginRight: { title: "Margem direita", help: s => `Espaço entre a última coluna e a borda direita do papel: ${mm(s.marginRight)}.` },
+  marginTop: { title: "Margem superior", help: s => `Espaço entre o topo da folha e a primeira linha de etiquetas: ${mm(s.marginTop)}.` },
+  marginBottom: { title: "Margem inferior", help: s => `Espaço livre no fim da folha, depois da última linha: ${mm(s.marginBottom)}.` },
+  gapX: { title: "Espaço entre colunas", help: s => `Distância horizontal entre uma etiqueta e a vizinha: ${mm(s.gapX)}.` },
+  gapY: { title: "Espaço entre linhas", help: s => s.mode === "thermal" ? `Intervalo (GAP) entre fileiras: ${mm(s.gapY)}. O avanço de verdade é feito pelo driver.` : `Distância vertical entre uma linha de etiquetas e a seguinte: ${mm(s.gapY)}.` },
+  width: { title: "Largura da etiqueta", help: s => `Cada etiqueta tem ${mm(s.width)} de largura.` },
+  height: { title: "Altura da etiqueta", help: s => `Cada etiqueta tem ${mm(s.height)} de altura.` },
+  columns: { title: "Colunas lado a lado", help: s => `${s.columns} etiqueta${s.columns > 1 ? "s" : ""} por fileira.` },
+  paperWidth: { title: "Largura do papel", help: s => `O contorno marca a largura total do papel: ${mm(s.paperWidth)}.` },
+  paperHeight: { title: "Altura da folha", help: s => `O contorno marca a altura total da folha: ${mm(s.paperHeight)}.` },
+  safety: { title: "Segurança dentro da etiqueta", help: s => `Faixa em branco protegida nas bordas de cada etiqueta: ${mm(s.safety)}.` },
+  offsetX: { title: "Deslocamento horizontal", help: s => s.offsetX === 0 ? "O conteúdo está centrado na etiqueta, sem deslocamento. Negativo anda para a esquerda; positivo, para a direita." : `O conteúdo anda ${mm(Math.abs(s.offsetX))} para ${s.offsetX < 0 ? "a esquerda" : "a direita"}.` },
+  offsetY: { title: "Deslocamento vertical", help: s => s.offsetY === 0 ? "O conteúdo está centrado na etiqueta, sem deslocamento. Negativo sobe; positivo desce." : `O conteúdo anda ${mm(Math.abs(s.offsetY))} para ${s.offsetY < 0 ? "cima" : "baixo"}.` },
+  scale: { title: "Escala do conteúdo", help: s => `O conteúdo é reduzido para ${s.scale}% do espaço útil, sem distorcer texto e códigos.` },
+  skip: { title: "Posições já usadas", help: s => `${s.skip} posição${s.skip === 1 ? "" : "ões"} no início da primeira folha não recebem etiqueta.` },
+};
+
+export const LABEL_HIGHLIGHT_CSS = ".hl{position:absolute;background:rgba(249,115,22,.38);outline:.25mm solid #ea580c;outline-offset:-.25mm;pointer-events:none;z-index:9}";
+
+/** Retângulos (em mm, dentro da página) que mostram na prévia a medida do campo em edição. */
+export function labelHighlightOverlay(s: LabelPrintSettings, field: LabelField | null | undefined): string {
+  if (!field || validateLabelPrint(s).length) return "";
+  const g = labelGeometry(s), W = s.paperWidth, H = g.pageHeight;
+  const rowsShown = s.mode === "sheet" ? Math.min(2, g.rows) : 1, top0 = s.mode === "sheet" ? s.marginTop : 0;
+  const cellX = (c: number) => s.marginLeft + c * (s.width + s.gapX), cellY = (r: number) => top0 + r * (s.height + s.gapY);
+  const box = (x: number, y: number, w: number, h: number, style = "") => w > 0 && h > 0 ? `<div class="hl" style="left:${x}mm;top:${y}mm;width:${w}mm;height:${h}mm;${style}"></div>` : "";
+  const cells = Array.from({ length: rowsShown * s.columns }, (_, i) => ({ i, c: i % s.columns, r: Math.floor(i / s.columns), x: cellX(i % s.columns), y: cellY(Math.floor(i / s.columns)) }));
+  const frame = "background:transparent;outline:1mm solid #ea580c;outline-offset:-1mm;";
+  switch (field) {
+    case "marginLeft": return box(0, 0, s.marginLeft, H);
+    case "marginRight": return box(W - s.marginRight, 0, s.marginRight, H);
+    case "marginTop": return s.mode === "sheet" ? box(0, 0, W, s.marginTop) : "";
+    case "marginBottom": return s.mode === "sheet" ? box(0, H - s.marginBottom, W, s.marginBottom) : "";
+    case "gapX": return cells.filter(c => c.c < s.columns - 1).map(c => box(c.x + s.width, c.y, s.gapX, s.height)).join("");
+    case "gapY": return Array.from({ length: rowsShown }, (_, r) => r < rowsShown - 1 || s.mode === "thermal" ? box(s.marginLeft, cellY(r) + s.height, g.rowWidth, s.gapY) : "").join("");
+    case "width": case "height": return cells.map(c => box(c.x, c.y, s.width, s.height)).join("");
+    case "columns": return cells.filter(c => c.r === 0).map(c => box(c.x, c.y, s.width, s.height)).join("");
+    case "paperWidth": case "paperHeight": return box(0, 0, W, H, frame);
+    case "safety": return cells.map(c => box(c.x, c.y, s.width, s.height, `background:transparent;outline:none;box-shadow:inset 0 0 0 ${s.safety}mm rgba(249,115,22,.45);`)).join("");
+    case "offsetX": case "offsetY": case "scale": return cells.map(c => box(c.x + g.contentLeft, c.y + g.contentTop, g.contentWidth, g.contentHeight)).join("");
+    case "skip": return cells.filter(c => c.i < s.skip).map(c => box(c.x, c.y, s.width, s.height, "background:repeating-linear-gradient(45deg,rgba(249,115,22,.45) 0 1mm,rgba(249,115,22,.1) 1mm 2mm);")).join("");
+  }
+  return "";
+}
+
 export function labelSettingsStorageKey() {
   try { const user = JSON.parse(localStorage.getItem("user") || "{}"); return `boxsys-label-print:v1:${user.tenant_id ?? user.tenantId ?? "loja"}:${user.id ?? "usuario"}`; }
   catch { return "boxsys-label-print:v1:usuario"; }

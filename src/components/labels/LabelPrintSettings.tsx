@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Pencil, Plus, Printer, RefreshCw, Ruler, Save, Settings2, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Maximize2, Minimize2, Pencil, Plus, Printer, RefreshCw, Ruler, Save, Settings2, Trash2 } from "lucide-react";
 import { Alert, Button, Input, PanelCard, SectionTitle, Select, Switch, Tabs } from "../ui";
 import { useToast } from "../ui/Toast";
 import LabelSettingsPreview from "./LabelSettingsPreview";
-import { DEFAULT_LABEL_PRINT, LABEL_FONTS, LABEL_PRINT_PRESETS, labelGeometry, labelSettingsStorageKey, validateLabelPrint, type LabelPrintSettings as Settings } from "../../lib/labelPrinting";
+import { DEFAULT_LABEL_PRINT, LABEL_FONTS, LABEL_PRINT_PRESETS, labelGeometry, labelSettingsStorageKey, validateLabelPrint, type LabelField, type LabelPrintSettings as Settings } from "../../lib/labelPrinting";
 
 export type Profile = { name: string; settings: Settings };
 const MAX_MODELS = 30;
@@ -105,6 +105,8 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
   const [name, setName] = useState(() => (mode === "new" ? "" : editing?.name || "Minha etiqueta"));
   const [value, setValue] = useState<Settings>(() => ({ ...applied }));
   const [tab, setTab] = useState<"paper" | "style" | "advanced">("paper"), [note, setNote] = useState("");
+  const [active, setActive] = useState<LabelField | null>(null), [big, setBig] = useState(false); // campo em edição (destacado na prévia) e prévia ampliada
+  const focus = (field: LabelField) => ({ onFocusCapture: () => setActive(field) });
   const [printers, setPrinters] = useState<Array<{ name: string; displayName: string; isDefault: boolean }>>([]);
   const [loadingPrinters, setLoadingPrinters] = useState(false), [printerError, setPrinterError] = useState("");
   const canListPrinters = !!window.boxsysDesktop?.listUsbPrinters;
@@ -144,7 +146,7 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
       toast.success(mode === "new" ? `Modelo criado: ${title}.` : `Modelo salvo: ${title}.`);
     } catch { const message = "Não foi possível salvar no navegador. Verifique o armazenamento disponível."; setNote(message); toast.error(message); }
   }
-  const number = (key: keyof Settings, label: string, min = 0, max = 100, hint?: string) => <Input key={key} label={label} type="number" step="0.1" min={min} max={max} showCount={false} hint={hint} value={Number.isFinite(value[key] as number) ? value[key] as number : ""} onChange={event => set({ [key]: event.target.value === "" ? NaN : Number(event.target.value) })} />;
+  const number = (key: keyof Settings, label: string, min = 0, max = 100, hint?: string) => <div key={key} className="contents" {...focus(key as LabelField)}><Input label={label} type="number" step="0.1" min={min} max={max} showCount={false} hint={hint} value={Number.isFinite(value[key] as number) ? value[key] as number : ""} onChange={event => set({ [key]: event.target.value === "" ? NaN : Number(event.target.value) })} /></div>;
 
   return <section ref={root} tabIndex={-1} className="space-y-4 outline-none" aria-label="Configurar etiquetas">
     <Button variant="ghost" size="sm" iconLeft={<ArrowLeft size={14} />} onClick={onBack}>Voltar</Button>
@@ -154,7 +156,7 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
     </>} />
     {note && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{note}</p>}
     {errors.length > 0 && <Alert variant="warning" title="Revise as medidas antes de imprimir"><ul className="list-disc space-y-1 pl-4">{errors.map(error => <li key={error}>{error}</li>)}</ul></Alert>}
-    <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className={`grid min-w-0 items-start gap-5 ${big ? "xl:grid-cols-[minmax(0,1fr)_560px]" : "xl:grid-cols-[minmax(0,1fr)_340px]"}`}>
       <div className="min-w-0 space-y-4">
         <PanelCard title={mode === "new" ? "Nome do novo modelo" : "Nome do modelo"} contentClassName="grid gap-4 sm:grid-cols-2">
           <Select label="Carregar perfil deste navegador" value="" onChange={event => { if (event.target.value === "") return; const profile = profiles[Number(event.target.value)]; if (profile) { setValue({ ...profile.settings }); setName(profile.name); setNote(""); } }}><option value="">Perfis salvos</option>{profiles.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}</Select>
@@ -167,7 +169,7 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
                 <Select label="Tipo de papel" value={value.mode} onChange={event => { if (event.target.value === "sheet") setValue({ ...DEFAULT_LABEL_PRINT }); else preset(`roll-${Math.min(3, value.columns)}`); }}><option value="sheet">Folha A4 / folha personalizada</option><option value="thermal">Bobina de etiquetas</option></Select>
                 <Select label="Modelo de partida" value="" onChange={event => preset(event.target.value)}><option value="">Escolher um exemplo</option>{LABEL_PRINT_PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
                 <Select label="Impressora / limite de largura" value={value.printer} onChange={event => setValue({ ...(event.target.value === "elgin-btp-l42" && value.mode !== "thermal" ? LABEL_PRINT_PRESETS[3].settings : value), printer: event.target.value as Settings["printer"] })}><option value="generic">Outra impressora / driver do Windows</option><option value="elgin-btp-l42">Elgin BTP-L42(U) / L42</option></Select>
-                <Select label="Colunas lado a lado" value={value.columns} onChange={event => set({ columns: Number(event.target.value), skip: 0 })}>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} coluna{n > 1 ? "s" : ""}</option>)}</Select>
+                <div className="contents" {...focus("columns")}><Select label="Colunas lado a lado" value={value.columns} onChange={event => set({ columns: Number(event.target.value), skip: 0 })}>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} coluna{n > 1 ? "s" : ""}</option>)}</Select></div>
                 {number("width", "Largura da etiqueta (mm)", 10, 300)}
                 {number("height", "Altura da etiqueta (mm)", 8, 500)}
                 {number("paperWidth", value.mode === "thermal" ? "Largura total da bobina (mm)" : "Largura da folha (mm)", 10, 500)}
@@ -202,7 +204,7 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
                 {number("scale", "Escala do conteúdo (%)", 50, 100, "Reduz sem distorcer texto e códigos.")}
                 {number("offsetX", "Deslocamento horizontal (mm)", -20, 20, "Negativo: esquerda. Positivo: direita.")}
                 {number("offsetY", "Deslocamento vertical (mm)", -20, 20, "Negativo: sobe. Positivo: desce.")}
-                <Input label="Posições já usadas no início" type="number" min={0} max={Math.max(0, g.capacity - 1)} step={1} showCount={false} value={value.skip} hint={value.mode === "thermal" ? "Pule etiquetas usadas na primeira fileira." : "Pule espaços usados na primeira folha."} onChange={event => set({ skip: Number(event.target.value) })} />
+                <div className="contents" {...focus("skip")}><Input label="Posições já usadas no início" type="number" min={0} max={Math.max(0, g.capacity - 1)} step={1} showCount={false} value={value.skip} hint={value.mode === "thermal" ? "Pule etiquetas usadas na primeira fileira." : "Pule espaços usados na primeira folha."} onChange={event => set({ skip: Number(event.target.value) })} /></div>
               </div>
               <Switch label="Imprimir contorno das etiquetas" checked={value.borders} onChange={borders => set({ borders })} />
               <Switch label="App desktop: enviar o tamanho do papel ao driver" description="Evita cortar as etiquetas das pontas. Se a etiqueta sair em branco, desligue e use o papel configurado no driver da impressora." checked={value.sendPageSize !== false} onChange={sendPageSize => set({ sendPageSize })} />
@@ -224,8 +226,9 @@ export default function LabelPrintSettings({ value: applied, onChange: apply, on
       </div>
       <aside className="min-w-0 xl:sticky xl:top-4">
         <PanelCard title="Formato da fileira" description="Prévia em tempo real, na proporção real das suas configurações." icon={Ruler} contentClassName="space-y-4">
+          <div className="flex justify-end"><Button size="xs" variant="ghost" onClick={() => setBig(b => !b)} iconLeft={big ? <Minimize2 size={12} /> : <Maximize2 size={12} />}>{big ? "Reduzir prévia" : "Ampliar prévia"}</Button></div>
           {!errors.length ? <>
-            <LabelSettingsPreview settings={value} />
+            <LabelSettingsPreview settings={value} active={active} tall={big} />
             <dl className="space-y-3 text-xs"><div className="flex justify-between gap-2"><dt className="text-slate-500">Cada etiqueta</dt><dd className="font-medium">{value.width} × {value.height} mm</dd></div><div className="flex justify-between gap-2"><dt className="text-slate-500">Colunas por fileira</dt><dd className="font-medium">{value.columns}</dd></div><div className="flex justify-between gap-2"><dt className="text-slate-500">Papel no driver</dt><dd className="font-medium">{value.paperWidth} × {g.pageHeight} mm</dd></div><div className="flex justify-between gap-2"><dt className="text-slate-500">Área de conteúdo</dt><dd className="font-medium">{g.contentWidth.toFixed(1)} × {g.contentHeight.toFixed(1)} mm</dd></div></dl>
             <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">Faça um teste de alinhamento antes de imprimir um lote.</p>
           </> : <p className="text-xs text-slate-500">Corrija as medidas para visualizar a fileira.</p>}
