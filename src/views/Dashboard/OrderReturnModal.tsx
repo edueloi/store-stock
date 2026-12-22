@@ -4,6 +4,7 @@ import { cn } from "../../lib/utils";
 import ExchangePaymentForm, { checkPayLines, newPayLine, payLinesPayload, type PayLine } from "./ExchangePaymentForm";
 import { useBarcodeScanner } from "../../hooks/useBarcodeScanner";
 import { Alert, Button, Input, Modal, ModalFooter, Textarea } from "../../components/ui";
+import { paidUnitPrice } from "../../../shared/returnPricing";
 
 interface ReturnableItem {
   id: number;
@@ -108,6 +109,11 @@ export default function OrderReturnModal({
   const [catalog, setCatalog] = useState<CatalogProduct[] | null>(null);
   const [query, setQuery] = useState("");
   const [exchange, setExchange] = useState<ExchangeLine[]>([]);
+  // desconto dado nos produtos novos da troca (em R$ ou em %)
+  const [discountMode, setDiscountMode] = useState<"value" | "percent">("value");
+  const [discountInput, setDiscountInput] = useState("");
+  // quanto o cliente pagou de fato: a venda pode ter tido desconto no pedido todo (o servidor devolve a fração paga)
+  const [pricing, setPricing] = useState<{ factor: number; discount: number; gross: number } | null>(null);
 
   const payments = useMemo(() => parsePayments(paymentMethod), [paymentMethod]);
   const payHint = useMemo(() => {
@@ -118,6 +124,17 @@ export default function OrderReturnModal({
     if (m.includes("pix")) hints.push("Pago no PIX: devolva o valor por PIX ao cliente.");
     return hints.join(" ");
   }, [payments]);
+
+  useEffect(() => {
+    fetch(`/api/orders/${orderId}/return-pricing`, { headers: { Authorization: `Bearer ${token()}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d && Number.isFinite(Number(d.factor))) setPricing({ factor: Number(d.factor), discount: Number(d.discount) || 0, gross: Number(d.gross) || 0 }); })
+      .catch(() => {});
+  }, [orderId]);
+  const factor = pricing?.factor ?? 1;
+  const hasSaleDiscount = factor < 0.9999;
+  // preço PAGO de cada item (com o desconto da venda); é o mesmo cálculo do servidor
+  const paidPrice = (item: ReturnableItem) => paidUnitPrice(Number(item.unit_price || 0), factor);
 
   const returnableItems = items.filter((i) => i.quantity - (i.returned_quantity ?? 0) > 0);
   const availableOf = (i: ReturnableItem) => i.quantity - (i.returned_quantity ?? 0);
@@ -155,15 +172,18 @@ export default function OrderReturnModal({
       const l = lines[item.id];
       const q = l?.quantity ?? 0;
       if (q <= 0) return;
-      total += q * Number(item.unit_price || 0);
+      total += q * paidPrice(item);
       if (!item.product_id) return;
       if (l?.restock ?? true) restockQty += q; else discardQty += q;
     });
     return { restockQty, discardQty, total: Math.round(total * 100) / 100 };
-  }, [lines, returnableItems]);
+  }, [lines, returnableItems, factor]);
 
   const exchangeTotal = Math.round(exchange.reduce((s, l) => s + Number(l.product.price || 0) * l.quantity, 0) * 100) / 100;
-  const difference = exchangeOn && exchange.length > 0 ? Math.round((exchangeTotal - summary.total) * 100) / 100 : 0;
+  const discountRaw = Math.max(0, parseFloat(discountInput.replace(",", ".")) || 0);
+  const exchangeDiscount = Math.min(exchangeTotal, Math.round((discountMode === "percent" ? exchangeTotal * Math.min(100, discountRaw) / 100 : discountRaw) * 100) / 100);
+  const exchangeNet = Math.round((exchangeTotal - exchangeDiscount) * 100) / 100;
+  const difference = exchangeOn && exchange.length > 0 ? Math.round((exchangeNet - summary.total) * 100) / 100 : 0;
   const hasAnyLine = summary.total > 0;
   const hasExchange = exchangeOn && exchange.length > 0;
   const due = hasExchange && difference > 0 ? difference : 0;
@@ -275,6 +295,7 @@ export default function OrderReturnModal({
                 payments: due > 0.009 ? payLinesPayload(payLines, due) : [],
                 crediario_installments: payCheck.crediarioInstallments,
                 change_amount: payCheck.change || undefined,
+                discount: exchangeDiscount > 0 ? exchangeDiscount : undefined,
               }
             : undefined,
         }),
@@ -361,6 +382,13 @@ export default function OrderReturnModal({
           {" "}{isWithinDeadline ? `dentro do prazo de devolução (${deadline} dias)` : `fora do prazo de devolução (${deadline} dias). Você ainda pode confirmar por exceção.`}
         </Alert>
 
+        {hasSaleDiscount && (
+          <Alert variant="info">
+            Esta venda teve desconto{pricing && pricing.discount > 0 ? ` de ${money(pricing.discount)}` : ""} ({Math.round((1 - factor) * 1000) / 10}%).
+            O valor devolvido de cada item já considera o desconto: o cliente recebe o que pagou, não o preço de tabela.
+          </Alert>
+        )}
+
         {/* Como a venda foi paga */}
         <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -408,7 +436,8 @@ export default function OrderReturnModal({
             const line = lines[item.id];
             const qty = line?.quantity ?? 0;
             const restock = line?.restock ?? true;
-            const price = Number(item.unit_price || 0);
+            const listPrice = Number(item.unit_price || 0);
+            const price = paidPrice(item);
             const active = qty > 0;
             const isAvulso = !item.product_id;
             return (
@@ -418,6 +447,7 @@ export default function OrderReturnModal({
                     <p className="truncate text-xs font-medium text-slate-800">{item.product_name}</p>
                     <p className="text-[11px] text-slate-500">
                       Vendido: {item.quantity} · Pode devolver: {available} · {money(price)} cada
+                      {hasSaleDiscount && <span className="ml-1 text-slate-400">(tabela <span className="line-through">{money(listPrice)}</span>, já com o desconto da venda)</span>}
                       {(item.returned_quantity ?? 0) > 0 && <span className="ml-1 text-amber-600">({item.returned_quantity} já devolvido)</span>}
                     </p>
                   </div>
@@ -533,6 +563,27 @@ export default function OrderReturnModal({
               ))}
 
               {exchange.length > 0 && (
+                <div className="space-y-1.5 rounded-lg border border-slate-200 p-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-800">Desconto nos produtos novos</span>
+                    <div className="flex overflow-hidden rounded-lg border border-slate-200 text-[11px] font-semibold">
+                      <button type="button" onClick={() => setDiscountMode("value")} className={cn("px-2.5 py-1", discountMode === "value" ? "bg-amber-500 text-white" : "bg-white text-slate-600 hover:bg-slate-50")}>R$</button>
+                      <button type="button" onClick={() => setDiscountMode("percent")} className={cn("px-2.5 py-1", discountMode === "percent" ? "bg-amber-500 text-white" : "bg-white text-slate-600 hover:bg-slate-50")}>%</button>
+                    </div>
+                    <input aria-label="Desconto na troca" inputMode="decimal" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)}
+                      placeholder={discountMode === "percent" ? "0 %" : "0,00"}
+                      className="h-8 w-24 rounded-lg border border-slate-200 px-2 text-right text-xs font-semibold tabular-nums outline-none focus:border-amber-400" />
+                    {exchangeDiscount > 0 && (
+                      <span className="text-[11px] tabular-nums text-slate-600">− {money(exchangeDiscount)} · novos: <strong>{money(exchangeNet)}</strong></span>
+                    )}
+                  </div>
+                  {discountRaw > 0 && exchangeDiscount < (discountMode === "percent" ? exchangeTotal * Math.min(100, discountRaw) / 100 : discountRaw) - 0.005 && (
+                    <p className="text-[11px] text-amber-700">O desconto não pode passar do valor dos produtos novos ({money(exchangeTotal)}).</p>
+                  )}
+                </div>
+              )}
+
+              {exchange.length > 0 && (
                 <div className={cn("flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold",
                   !hasAnyLine ? "bg-slate-100 text-slate-600"
                     : difference > 0 ? "bg-amber-100 text-amber-900"
@@ -559,13 +610,14 @@ export default function OrderReturnModal({
               <span className="min-w-0 truncate">{lines[i.id]!.quantity}x {i.product_name}
                 <span className="ml-1 text-[11px] text-slate-500">{!i.product_id ? "(avulso)" : lines[i.id]!.restock ? "→ estoque" : "→ descarte"}</span>
               </span>
-              <span className="tabular-nums">{money(lines[i.id]!.quantity * Number(i.unit_price || 0))}</span>
+              <span className="tabular-nums">{money(lines[i.id]!.quantity * paidPrice(i))}</span>
             </div>
           ))}
           {(reason || reasonNote.trim()) && <p className="text-[11px] text-slate-500">Motivo: {[reason, reasonNote.trim()].filter(Boolean).join(" — ")}</p>}
           {exchangeOn && exchange.length > 0 && (
             <div className="border-t border-slate-100 pt-1.5 text-xs text-slate-700">
               <p className="font-medium">Troca por: {exchange.map((l) => `${l.quantity}x ${l.product.name}`).join(", ")}</p>
+              {exchangeDiscount > 0 && <p className="text-[11px] text-slate-600">Desconto na troca: − {money(exchangeDiscount)} (produtos novos {money(exchangeTotal)} → {money(exchangeNet)})</p>}
               <p className="font-semibold">{difference > 0 ? `Cliente paga a diferença: ${money(difference)}` : difference < 0 ? `Sobra para o cliente: ${money(Math.abs(difference))}` : "Troca equivalente"}</p>
             </div>
           )}
@@ -593,7 +645,7 @@ export default function OrderReturnModal({
             </button>
           </div>
           {hasExchange && difference < 0 && (
-            <Alert variant="info">Os produtos novos ({money(exchangeTotal)}) abatem o valor devolvido. Sobram {money(Math.abs(difference))} para o cliente.</Alert>
+            <Alert variant="info">Os produtos novos ({money(exchangeNet)}) abatem o valor devolvido. Sobram {money(Math.abs(difference))} para o cliente.</Alert>
           )}
           {!customerId && <Alert variant="warning">Venda sem cliente identificado — o valor é devolvido em dinheiro na hora.</Alert>}
         </section>

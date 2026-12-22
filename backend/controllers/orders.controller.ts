@@ -13,6 +13,7 @@ import { finalizeSaleOrder, SaleError } from "./sales.controller";
 import { restoreFractionStock } from "../utils/fraction-stock";
 import { cpfCnpjError } from "../../shared/cpfCnpj";
 import { returnProductStock } from "../utils/stock-adjust";
+import { paidFactor, paidUnitPrice } from "../../shared/returnPricing";
 
 function getTenantId(req: Request) {
   return (req as AuthenticatedRequest).user.tenantId;
@@ -731,6 +732,62 @@ interface OrderReturnLineInput {
 // um único lançamento de estorno no financeiro (não apaga a venda original,
 // diferente de cancelOrder — mesmo padrão auditável de reverseDebtPayment em
 // customers.controller.ts).
+/**
+ * Quanto do preço de tabela o cliente pagou nesta venda. O desconto é do pedido todo (discount_amount): a fração paga vale
+ * para cada item devolvido. A base é o valor bruto GRAVADO na venda (gross_amount = itens sem desconto nem acréscimo), o mesmo que o PDV usou
+ * para calcular o desconto — assim também funciona com item por medida e com pedido editado, onde somar os itens não fecha.
+ * Numa venda de TROCA, parte do "desconto" é o valor da devolução anterior que abateu os produtos novos (não é desconto de
+ * verdade), então esse abatimento sai da conta — só o desconto dado na troca conta.
+ */
+type ReturnPricingOrder = {
+  id: number;
+  total_amount: unknown;
+  gross_amount?: unknown;
+  discount_amount: unknown;
+  surcharge_amount?: unknown;
+  passed_fee_amount?: unknown;
+};
+async function loadReturnPricing(tenantId: number, order: ReturnPricingOrder) {
+  const discountTotal = Number(order.discount_amount ?? 0);
+  const passedFee = Number(order.passed_fee_amount ?? 0);
+  const surcharge = Number(order.surcharge_amount ?? 0);
+  const storedGross = Number(order.gross_amount ?? 0);
+  // gross_amount inclui a taxa repassada ao cliente (vem dentro do total); a base dos itens é sem ela
+  const gross = (storedGross > 0 ? storedGross : Number(order.total_amount ?? 0) + discountTotal - surcharge) - passedFee;
+  let exchangeOffset = 0;
+  if (discountTotal > 0) {
+    try {
+      const action = await prisma.orderAction.findFirst({
+        where: { tenant_id: tenantId, action: "exchanged", meta: { path: "$.exchange_order_id", equals: order.id } },
+        select: { meta: true },
+      });
+      exchangeOffset = Number((action?.meta as { offset?: unknown } | null)?.offset) || 0;
+    } catch {
+      // filtro JSON indisponível: segue sem separar o abatimento da troca
+    }
+  }
+  const discount = Math.max(0, Math.round((discountTotal - exchangeOffset) * 100) / 100);
+  return { gross: Math.round(Math.max(0, gross) * 100) / 100, discount, factor: paidFactor(gross, discount) };
+}
+
+// GET /api/orders/:id/return-pricing — a tela de devolução mostra o valor PAGO de cada item (com o desconto da venda).
+export async function getOrderReturnPricing(req: Request, res: Response) {
+  try {
+    const tenantId = getTenantId(req);
+    const order = await prisma.order.findFirst({
+      where: { id: Number(req.params.id), tenant_id: tenantId },
+      select: { id: true, total_amount: true, gross_amount: true, discount_amount: true, surcharge_amount: true, passed_fee_amount: true },
+    });
+    if (!order) {
+      res.status(404).json({ error: "Pedido não encontrado" });
+      return;
+    }
+    res.json(await loadReturnPricing(tenantId, order));
+  } catch {
+    res.status(500).json({ error: "Falha ao calcular o valor da devolução" });
+  }
+}
+
 export async function createOrderReturn(req: Request, res: Response) {
   try {
     const tenantId = getTenantId(req);
@@ -748,6 +805,8 @@ export async function createOrderReturn(req: Request, res: Response) {
         crediario_installments?: number;
         crediario_first_due_date?: string;
         change_amount?: number;
+        // desconto (R$) dado nos produtos novos da troca
+        discount?: number;
       };
     };
 
@@ -777,10 +836,15 @@ export async function createOrderReturn(req: Request, res: Response) {
       return;
     }
 
+    // Quanto o cliente realmente pagou por item (a venda pode ter tido desconto no pedido todo).
+    const pricing = await loadReturnPricing(tenantId, order);
+
     // Troca: valida e precifica os produtos novos e o pagamento da diferença ANTES de
     // registrar a devolução, para não deixá-la pela metade se a venda nova não puder sair.
     const exchangeLines: { id: number; quantity: number; price: number; name: string }[] = [];
     let exchangeTotal = 0;
+    let exchangeDiscount = 0;
+    let exchangeNet = 0;
     let exchangeCashSessionId: number | null = null;
     let exchangePaymentString = "money";
     if (exchange && Array.isArray(exchange.items) && exchange.items.length > 0) {
@@ -815,6 +879,13 @@ export async function createOrderReturn(req: Request, res: Response) {
         exchangeLines.push({ id: prod.id, quantity: l.quantity, price: Number(prod.price), name: prod.name });
       }
       exchangeTotal = Math.round(exchangeLines.reduce((sum, l) => sum + l.price * l.quantity, 0) * 100) / 100;
+      const wantedDiscount = Math.round((Number(exchange.discount) || 0) * 100) / 100;
+      if (wantedDiscount < 0 || wantedDiscount > exchangeTotal + 0.009) {
+        res.status(422).json({ error: `Desconto da troca inválido: precisa ficar entre R$ 0,00 e R$ ${exchangeTotal.toFixed(2)}` });
+        return;
+      }
+      exchangeDiscount = Math.min(wantedDiscount, exchangeTotal);
+      exchangeNet = Math.round((exchangeTotal - exchangeDiscount) * 100) / 100;
 
       const openSession = await prisma.cashSession.findFirst({
         where: { tenant_id: tenantId, status: "open" },
@@ -833,9 +904,9 @@ export async function createOrderReturn(req: Request, res: Response) {
         select: { id: true, unit_price: true },
       });
       const returnedPreview = Math.round(
-        previewItems.reduce((sum, oi) => sum + Number(oi.unit_price) * (items.find((l) => l.order_item_id === oi.id)?.quantity ?? 0), 0) * 100,
+        previewItems.reduce((sum, oi) => sum + paidUnitPrice(Number(oi.unit_price), pricing.factor) * (items.find((l) => l.order_item_id === oi.id)?.quantity ?? 0), 0) * 100,
       ) / 100;
-      const expectedToPay = Math.max(0, Math.round((exchangeTotal - returnedPreview) * 100) / 100);
+      const expectedToPay = Math.max(0, Math.round((exchangeNet - returnedPreview) * 100) / 100);
       if (expectedToPay > 0.009) {
         const allowed = ["money", "pix", "debit", "credit", "crediario"];
         const pays = (exchange.payments ?? []).filter((pm) => Number(pm.amount) > 0);
@@ -900,7 +971,8 @@ export async function createOrderReturn(req: Request, res: Response) {
       let creditAmount = 0;
       for (const line of items) {
         const oi = orderItemById.get(line.order_item_id)!;
-        const unitPrice = Number(oi.unit_price);
+        // valor PAGO (já com o desconto da venda), não o preço de tabela
+        const unitPrice = paidUnitPrice(Number(oi.unit_price), pricing.factor);
 
         await tx.orderReturnItem.create({
           data: {
@@ -963,7 +1035,7 @@ export async function createOrderReturn(req: Request, res: Response) {
 
       // Troca: o valor devolvido que cobre os produtos novos não sai do caixa nem vira
       // crédito — é abatido da venda nova. Só a sobra (se houver) é estorno/crédito.
-      const offset = exchangeLines.length > 0 ? Math.min(exchangeTotal, creditAmount) : 0;
+      const offset = exchangeLines.length > 0 ? Math.min(exchangeNet, creditAmount) : 0;
       const remainder = Math.round((creditAmount - offset) * 100) / 100;
 
       const finance =
@@ -1011,6 +1083,7 @@ export async function createOrderReturn(req: Request, res: Response) {
           meta: {
             order_return_id: orderReturn.id,
             credit_amount: creditAmount,
+            discount_factor: pricing.factor,
             finance_id: finance?.id ?? null,
             credit_id: credit?.id ?? null,
             refund_mode: refund_mode === "cash" ? "cash" : "credit",
@@ -1034,7 +1107,7 @@ export async function createOrderReturn(req: Request, res: Response) {
     let exchangeOrderId: number | null = null;
     let toPay = 0;
     if (exchangeLines.length > 0) {
-      toPay = Math.round((exchangeTotal - result.offset) * 100) / 100;
+      toPay = Math.round((exchangeNet - result.offset) * 100) / 100;
       try {
         const sale = await finalizeSaleOrder({
           tenantId,
@@ -1042,7 +1115,8 @@ export async function createOrderReturn(req: Request, res: Response) {
           customerId: order.customer_id ?? undefined,
           customerName: order.customer_name || undefined,
           totalAmount: toPay,
-          discount: result.offset,
+          // desconto da venda nova = valor devolvido que abate + o desconto dado na troca (bruto = preço de tabela dos produtos novos)
+          discount: Math.round((result.offset + exchangeDiscount) * 100) / 100,
           paymentMethod: toPay > 0.009 ? exchangePaymentString : "money",
           sellerId: order.seller_id ?? undefined,
           decrementStock: true,
@@ -1059,7 +1133,7 @@ export async function createOrderReturn(req: Request, res: Response) {
             action: "exchanged",
             actor,
             note: `Troca — venda #${sale.orderId}`,
-            meta: { exchange_order_id: sale.orderId, order_return_id: result.orderReturnId, offset: result.offset, paid: toPay },
+            meta: { exchange_order_id: sale.orderId, order_return_id: result.orderReturnId, offset: result.offset, extra_discount: exchangeDiscount, paid: toPay },
           },
         });
         emitToTenant(tenantId, "order:created", { orderId: sale.orderId });
@@ -1076,7 +1150,7 @@ export async function createOrderReturn(req: Request, res: Response) {
       }
     }
 
-    res.json({ success: true, ...result, exchange_order_id: exchangeOrderId, to_pay: toPay });
+    res.json({ success: true, ...result, exchange_order_id: exchangeOrderId, to_pay: toPay, exchange_discount: exchangeDiscount, discount_factor: pricing.factor });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
     if (msg.startsWith("ITEM_NOT_FOUND")) {

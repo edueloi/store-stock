@@ -13,6 +13,7 @@ import {
   bulkDeleteOrders,
   createOrderReturn,
   listOrderReturns,
+  getOrderReturnPricing,
 } from "../controllers/orders.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
 import {getOrderShippingLabel,downloadOrderShippingLabel} from "../controllers/order-shipping-label.controller";
@@ -33,6 +34,7 @@ router.put("/:id/pending-edit", updatePendingStorefrontOrder);
 router.put("/:id/document", updateOrderDocument);
 router.post("/:id/cancel", cancelOrder);
 router.get("/:id/returns", listOrderReturns);
+router.get("/:id/return-pricing", getOrderReturnPricing);
 router.post("/:id/returns", createOrderReturn);
 router.delete("/:id", deleteOrder);
 
