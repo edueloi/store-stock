@@ -8,6 +8,7 @@ import OrderReturnModal, { type OrderReturnResult } from "./OrderReturnModal";
 import OrdersHelpModal, { type OrdersHelpTopic } from "../../components/orders/OrdersHelpModal";
 import { cn } from "../../lib/utils";
 import OrderReceiptActions from "../../components/orders/OrderReceiptActions";
+import ReturnsHistory from "../../components/orders/ReturnsHistory";
 import CancellationReceiptModal, { cancellationReceiptFromApi } from "../../components/orders/CancellationReceiptModal";
 import { returnReceiptFromResult } from "../../components/orders/returnReceipt";
 import { buildReturnReceiptText, type CancellationReceiptData, type OrderReceiptTenant } from "../../lib/thermalReceipt";
@@ -80,6 +81,7 @@ export default function ReturnsExchanges() {
   const [returnResult, setReturnResult] = useState<OrderReturnResult | null>(null);
   const [tenant, setTenant] = useState<OrderReceiptTenant | null>(null);
   const [cancelReceipt, setCancelReceipt] = useState<CancellationReceiptData | null>(null);
+  const [view, setView] = useState<"sales" | "history">("sales");
 
   const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -216,6 +218,17 @@ export default function ReturnsExchanges() {
         </div>
       </div>
 
+      <div className="flex rounded-lg bg-slate-100 p-0.5 sm:w-fit" role="tablist" aria-label="Seção">
+        {([["sales", "Fazer troca / devolução"], ["history", "Histórico de trocas e devoluções"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}
+            className={cn("h-9 flex-1 rounded-md px-4 text-xs font-semibold transition-colors sm:flex-none",
+              view === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700")}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "history" ? <ReturnsHistory tenant={tenant} /> : (<>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm">
         <div className="relative min-w-[200px] flex-1">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -324,6 +337,7 @@ export default function ReturnsExchanges() {
           </div>
         </div>
       )}
+      </>)}
 
       {/* Devolução / troca */}
       {returnOrder && !returnResult && (

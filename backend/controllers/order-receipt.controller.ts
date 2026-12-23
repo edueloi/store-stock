@@ -188,3 +188,117 @@ export async function sendOrderReceiptWhatsapp(req: Request, res: Response) {
     res.status(500).json({ error: "Não foi possível preparar o comprovante." });
   }
 }
+
+// ─── Histórico de trocas e devoluções ────────────────────────────────────────
+
+/** Dia "AAAA-MM-DD" no horário de Brasília (sem horário de verão desde 2019). */
+function dayBoundary(value: unknown, end: boolean): Date | null {
+  const v = String(value ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T${end ? "23:59:59.999" : "00:00:00.000"}-03:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** O motivo gravado leva no fim a anotação automática " | Troca por: …": no histórico ela aparece à parte. */
+function cleanReason(reason: string | null): string {
+  return String(reason ?? "").split(/\s*\|\s*Troca por:/)[0].trim();
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Lista as trocas e devoluções do período (padrão: mês atual), mais recentes primeiro, já com tudo que o
+ * comprovante precisa: produtos devolvidos (valor PAGO), produtos da troca, desconto, diferença e pagamento.
+ */
+export async function listReturnsHistory(req: Request, res: Response) {
+  const tenantId = (req as AuthenticatedRequest).user.tenantId;
+  try {
+    const now = new Date();
+    const from = dayBoundary(req.query.from, false) ?? new Date(now.getFullYear(), now.getMonth(), 1);
+    const to = dayBoundary(req.query.to, true) ?? now;
+    if (from.getTime() > to.getTime()) { res.status(422).json({ error: "A data inicial é maior que a final." }); return; }
+
+    const returns = await prisma.orderReturn.findMany({
+      where: { tenant_id: tenantId, created_at: { gte: from, lte: to } },
+      orderBy: { created_at: "desc" },
+      take: 1000,
+      include: {
+        items: true,
+        credit: true,
+        order: {
+          select: {
+            id: true, customer_name: true, customer_phone: true,
+            items: { select: { id: true, name: true, product: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+
+    // Trocas: a venda dos produtos novos fica ligada à devolução pela ação "exchanged" do pedido original.
+    const orderIds = [...new Set(returns.map((r) => r.order_id))];
+    const actions = orderIds.length
+      ? await prisma.orderAction.findMany({ where: { tenant_id: tenantId, action: "exchanged", order_id: { in: orderIds } } })
+      : [];
+    type ExchangeMeta = { order_return_id?: number; exchange_order_id?: number; extra_discount?: number; paid?: number };
+    const metaByReturn = new Map<number, ExchangeMeta>();
+    for (const a of actions) {
+      const m = (a.meta ?? {}) as ExchangeMeta;
+      if (m.order_return_id) metaByReturn.set(Number(m.order_return_id), m);
+    }
+    const exchangeIds = [...new Set([...metaByReturn.values()].map((m) => Number(m.exchange_order_id)).filter(Boolean))];
+    const exchangeOrders = exchangeIds.length
+      ? await prisma.order.findMany({
+          where: { tenant_id: tenantId, id: { in: exchangeIds } },
+          include: { items: { include: { product: { select: { name: true } } } } },
+        })
+      : [];
+    const exchangeById = new Map(exchangeOrders.map((o) => [o.id, o]));
+
+    const rows = returns.map((ret) => {
+      const nameById = new Map(ret.order.items.map((i) => [i.id, itemName(i)]));
+      const returned = ret.items.map((i) => ({ name: nameById.get(i.order_item_id) ?? "Produto", quantity: i.quantity, price: Number(i.unit_price) }));
+      const returnedTotal = round2(returned.reduce((s, i) => s + i.price * i.quantity, 0));
+      const meta = metaByReturn.get(ret.id);
+      const exchangeOrder = meta?.exchange_order_id ? exchangeById.get(Number(meta.exchange_order_id)) : undefined;
+
+      let exchange: null | {
+        order_id: number;
+        items: Array<{ name: string; quantity: number; price: number }>;
+        discount: number; difference: number; paid: number; payment_method: string | null;
+      } = null;
+      if (exchangeOrder) {
+        const items = exchangeOrder.items.map((i) => ({ name: itemName(i), quantity: i.quantity, price: Number(i.unit_price) }));
+        const discount = Number(meta?.extra_discount) || 0;
+        const newNet = Math.max(0, round2(items.reduce((s, i) => s + i.price * i.quantity, 0) - discount));
+        exchange = {
+          order_id: exchangeOrder.id,
+          items,
+          discount,
+          difference: round2(newNet - returnedTotal),
+          paid: Number(meta?.paid) || 0,
+          payment_method: exchangeOrder.payment_method,
+        };
+      }
+      return {
+        id: ret.id,
+        order_id: ret.order_id,
+        created_at: ret.created_at,
+        created_by: ret.created_by,
+        reason: cleanReason(ret.reason),
+        customer_name: ret.order.customer_name,
+        customer_phone: ret.order.customer_phone,
+        kind: exchange ? "exchange" : "return",
+        returned,
+        returned_total: returnedTotal,
+        credit: ret.credit ? { id: ret.credit.id, amount: Number(ret.credit.amount) } : null,
+        credit_amount: Number(ret.credit_amount),
+        exchange,
+      };
+    });
+
+    res.json({ from: from.toISOString(), to: to.toISOString(), truncated: returns.length >= 1000, rows });
+  } catch (err) {
+    console.error("listReturnsHistory error:", err);
+    res.status(500).json({ error: "Não foi possível carregar o histórico." });
+  }
+}

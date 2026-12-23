@@ -15,7 +15,7 @@ import {
   listOrderReturns,
   getOrderReturnPricing,
 } from "../controllers/orders.controller";
-import { sendOrderReceiptWhatsapp } from "../controllers/order-receipt.controller";
+import { sendOrderReceiptWhatsapp, listReturnsHistory } from "../controllers/order-receipt.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
 import {getOrderShippingLabel,downloadOrderShippingLabel} from "../controllers/order-shipping-label.controller";
 
@@ -25,6 +25,7 @@ router.use(authenticateToken);
 
 router.get("/", listOrders);
 router.get("/search", searchOrders);
+router.get("/returns/history", listReturnsHistory);
 router.delete("/bulk", bulkDeleteOrders);
 router.get("/:id/actions", getOrderActions);
 router.get("/:id", getOrderById);
