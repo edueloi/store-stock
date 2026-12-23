@@ -403,6 +403,13 @@ export async function reserveStoreCart(req: Request, res: Response) {
     if (!tenant) return res.status(404).json({ error: "Loja não encontrada." });
     const settings = checkoutSettings(tenant);
     if (settings.checkout_mode !== "reservation") return res.status(400).json({ error: "Esta loja não está configurada para reservas." });
+    // Reserva anônima deixava o estoque preso para alguém que a loja não sabia quem era: nome e telefone são obrigatórios.
+    const contactName = String(customer?.name ?? "").trim().slice(0, 80);
+    const contactPhone = String(customer?.phone ?? "").trim().slice(0, 30);
+    const phoneDigits = contactPhone.replace(/\D/g, "");
+    if (contactName.length < 2 || phoneDigits.length < 10 || phoneDigits.length > 13) {
+      return res.status(422).json({ code: "customer_required", error: "Informe seu nome e um telefone com DDD para reservar." });
+    }
     const rows: { product_id: number; name: string; quantity: number; unit_price: number; selected_options: Record<string, string> | null }[] = [];
     const mailItems: Array<{ name: string; sku: string | null; code: string | number; quantity: number; unitPrice: number }> = [];
     // Lojas que não controlam estoque no sistema reservam sem validar nem baixar saldo.
@@ -420,14 +427,14 @@ export async function reserveStoreCart(req: Request, res: Response) {
     const latest = await prisma.heldSale.findFirst({ where: { tenant_id: tenant.id }, orderBy: { number: "desc" }, select: { number: true } });
     const minutes = Math.max(5, Math.min(120, Number(settings.reservation_minutes) || 20));
     const expiresAt = new Date(Date.now() + minutes * 60_000);
-    const heldSale = await prisma.heldSale.create({ data: { tenant_id: tenant.id, number: (latest?.number || 0) + 1, customer_name: customer?.name || null, customer_phone: customer?.phone || null, notes: "Reserva criada pela loja online", snapshot: { source: "storefront_reservation", expires_at: expiresAt.toISOString(), stock_tracked: trackStock }, items: { create: rows } } });
+    const heldSale = await prisma.heldSale.create({ data: { tenant_id: tenant.id, number: (latest?.number || 0) + 1, customer_name: contactName, customer_phone: contactPhone, notes: "Reserva criada pela loja online", snapshot: { source: "storefront_reservation", expires_at: expiresAt.toISOString(), stock_tracked: trackStock }, items: { create: rows } } });
     if (trackStock) {
       for (const row of rows) {
         await decrementProductStock(row.product_id, row.quantity, row.selected_options);
         await prisma.stockMovement.create({ data: { tenant_id: tenant.id, product_id: row.product_id, quantity: -row.quantity, type: "held_sale_out", reason: `Reserva online #${heldSale.number}` } });
       }
     }
-    await notifyReservationByEmail(tenant, settings, heldSale.number, expiresAt, mailItems, customer);
+    await notifyReservationByEmail(tenant, settings, heldSale.number, expiresAt, mailItems, { name: contactName, phone: contactPhone });
     res.status(201).json({ reservation_id: heldSale.id, number: heldSale.number, expires_at: expiresAt.toISOString() });
   } catch (error) {
     console.error(error);

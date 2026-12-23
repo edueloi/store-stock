@@ -27,6 +27,7 @@ import {
   Phone,
   ChevronRight,
   Trash2,
+  CheckCircle2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "../../lib/utils";
@@ -482,6 +483,16 @@ function StoreLayoutInner() {
     message: string | null;
   }>({ loading: false, message: null });
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  // Reserva: o cliente informa nome e telefone para a loja saber quem reservou (lembrados para a próxima vez).
+  const [reserveContact, setReserveContact] = useState<{ name: string; phone: string }>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("store_reserve_contact") || "{}");
+      return { name: String(saved.name || ""), phone: String(saved.phone || "") };
+    } catch { return { name: "", phone: "" }; }
+  });
+  const [reserveError, setReserveError] = useState<string | null>(null);
+  // Confirmação da reserva: aviso fixo da própria loja (o carrinho de alguns temas some quando fica vazio).
+  const [reservationDone, setReservationDone] = useState<string | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [checkoutOptions, setCheckoutOptions] = useState<{
@@ -730,8 +741,25 @@ function StoreLayoutInner() {
     );
   };
 
-  const handleReserveCart = async () => {
+  // Botão "Reservar" dos carrinhos: antes de reservar pede nome e telefone (formulário dentro do carrinho).
+  const handleReserveCart = () => {
+    setReservationState({ loading: false, message: null });
+    setReserveError(null);
+    setCheckoutOpen(true);
+  };
+
+  const submitReservation = async (alsoWhatsapp: boolean) => {
     if (!storeData || reservationState.loading) return;
+    const name = reserveContact.name.trim();
+    const phoneDigits = reserveContact.phone.replace(/\D/g, "");
+    if (name.length < 2) { setReserveError("Informe seu nome para a loja saber quem reservou."); return; }
+    if (phoneDigits.length < 10 || phoneDigits.length > 13) { setReserveError("Informe um telefone com DDD, por exemplo (11) 91234-5678."); return; }
+    setReserveError(null);
+
+    const storeWhats = (storeData.tenant.whatsapp || "").replace(/\D/g, "");
+    const whatsNumber = storeWhats.length === 10 || storeWhats.length === 11 ? `55${storeWhats}` : storeWhats;
+    // A janela do WhatsApp é aberta já no clique (senão o navegador bloqueia) e preenchida depois da reserva.
+    const popup = alsoWhatsapp && whatsNumber ? window.open("", "_blank") : null;
     setReservationState({ loading: true, message: null });
     try {
       const response = await fetch("/api/public/reservations", {
@@ -739,6 +767,7 @@ function StoreLayoutInner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tenantId: storeData.tenant.id,
+          customer: { name, phone: reserveContact.phone.trim() },
           items: cart.map((item) => ({
             product_id: item.id,
             quantity: item.quantity,
@@ -753,19 +782,30 @@ function StoreLayoutInner() {
         hour: "2-digit",
         minute: "2-digit",
       });
+      const code = `#${String(data.number).padStart(6, "0")}`;
+      try { localStorage.setItem("store_reserve_contact", JSON.stringify({ name, phone: reserveContact.phone.trim() })); } catch { /* sem armazenamento */ }
+      if (popup && whatsNumber) {
+        const lines = cart.map((i) => `*${i.quantity}x* ${i.name}${i.variationLabel ? ` (${i.variationLabel})` : ""}${hideStorePrices ? "" : ` — R$ ${(Number(i.price) * i.quantity).toFixed(2).replace(".", ",")}`}`);
+        const msg = [
+          `Olá! Acabei de fazer a *reserva ${code}* na loja:`,
+          "",
+          ...lines,
+          ...(hideStorePrices ? [] : ["", `*Total: R$ ${total.toFixed(2).replace(".", ",")}*`]),
+          "",
+          `*Nome:* ${name}`,
+          `*Telefone:* ${reserveContact.phone.trim()}`,
+          `Reserva válida até ${time}. Vou passar para retirar!`,
+        ].join("\n");
+        popup.location.href = `https://wa.me/${whatsNumber}?text=${encodeURIComponent(msg)}`;
+      }
       setCart([]);
-      setReservationState({
-        loading: false,
-        message: `Reserva #${data.number} confirmada. Seus itens ficam separados até ${time}.`,
-      });
+      setCheckoutOpen(false);
+      setReservationState({ loading: false, message: null });
+      setReservationDone(`Reserva ${code} em nome de ${name} confirmada. Seus itens ficam separados até ${time}. A loja vai falar com você pelo telefone informado.`);
     } catch (error) {
-      setReservationState({
-        loading: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : "Não foi possível reservar os itens.",
-      });
+      popup?.close();
+      setReservationState({ loading: false, message: null });
+      setReserveError(error instanceof Error ? error.message : "Não foi possível reservar os itens.");
     }
   };
 
@@ -1001,7 +1041,39 @@ function StoreLayoutInner() {
     }
   };
 
-  const cartCheckoutForm = checkoutOpen && cart.length > 0 && (
+  const storeWhatsDigits = (storeData?.tenant.whatsapp || "").replace(/\D/g, "");
+  const reservationFormEl = (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-black text-slate-900">Quem está reservando?</p>
+          <p className="text-[10px] leading-relaxed text-slate-500">
+            Informe seu nome e telefone para a loja saber de quem é a reserva. Os produtos ficam separados por até {Math.max(5, Math.min(120, storefront.reservation_minutes || 20))} minutos.
+          </p>
+        </div>
+        <button type="button" onClick={() => setCheckoutOpen(false)} aria-label="Fechar" className="text-slate-400 hover:text-slate-700"><X size={16} /></button>
+      </div>
+      <input value={reserveContact.name} onChange={(e) => setReserveContact((c) => ({ ...c, name: e.target.value }))} autoComplete="name" maxLength={80}
+        className="h-10 w-full rounded-lg border border-slate-200 px-3 text-xs" placeholder="Seu nome" aria-label="Seu nome" />
+      <input value={reserveContact.phone} onChange={(e) => setReserveContact((c) => ({ ...c, phone: formatStorePhone(e.target.value) }))} inputMode="tel" autoComplete="tel"
+        className="h-10 w-full rounded-lg border border-slate-200 px-3 text-xs" placeholder="WhatsApp / telefone de contato" aria-label="Telefone de contato" />
+      {reserveError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">{reserveError}</p>}
+      {storeWhatsDigits && (
+        <button type="button" onClick={() => submitReservation(true)} disabled={reservationState.loading} style={{ backgroundColor: style.accent }}
+          className="h-11 w-full rounded-xl text-xs font-black uppercase tracking-wider text-white disabled:opacity-60">
+          {reservationState.loading ? "Reservando..." : "Reservar e enviar pedido no WhatsApp"}
+        </button>
+      )}
+      <button type="button" onClick={() => submitReservation(false)} disabled={reservationState.loading}
+        style={storeWhatsDigits ? undefined : { backgroundColor: style.accent }}
+        className={cn("h-11 w-full rounded-xl text-xs font-black uppercase tracking-wider disabled:opacity-60",
+          storeWhatsDigits ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50" : "text-white")}>
+        {reservationState.loading ? "Reservando..." : "Só reservar"}
+      </button>
+    </div>
+  );
+
+  const cartCheckoutForm = checkoutOpen && cart.length > 0 && (checkoutMode === "reservation" ? reservationFormEl : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
                       <div className="flex items-center justify-between"><div><p className="text-xs font-black text-slate-900">{isOrderRequest ? "Dados da solicitação" : "Dados para fechar o pedido"}</p><p className="text-[10px] text-slate-500">{isOrderRequest ? "A fábrica confirmará prazo, produção e pagamento pelo WhatsApp." : "A loja confirmará pagamento e entrega."}</p></div><button onClick={() => setCheckoutOpen(false)} className="text-slate-400 hover:text-slate-700"><X size={16} /></button></div>
                       <div className="grid grid-cols-2 gap-2">
@@ -1048,7 +1120,7 @@ function StoreLayoutInner() {
                       </select>
                       </>}<button onClick={isOrderRequest ? handleOrderRequest : handleOnlineCheckout} disabled={checkoutLoading} style={{ backgroundColor: style.accent }} className="h-11 w-full rounded-xl text-xs font-black uppercase tracking-wider text-white disabled:opacity-60">{checkoutLoading ? "Enviando solicitação..." : isOrderRequest ? "Enviar solicitação de encomenda" : "Confirmar pedido"}</button>
                     </div>
-                  );
+                  ));
 
   const ctx: StoreContextValue = {
     tenant: storeData.tenant,
@@ -1980,6 +2052,17 @@ function StoreLayoutInner() {
 
         {stockNotice && (
           <div role="alert" className="fixed bottom-24 left-1/2 z-[120] -translate-x-1/2 rounded-full bg-slate-900 px-5 py-3 text-xs font-bold text-white shadow-xl">{stockNotice}</div>
+        )}
+
+        {reservationDone && (
+          <div role="status" className="fixed inset-x-3 bottom-4 z-[400] mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xl sm:bottom-6">
+            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-black text-slate-900">Reserva confirmada</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">{reservationDone}</p>
+            </div>
+            <button type="button" onClick={() => setReservationDone(null)} aria-label="Fechar aviso" className="text-slate-400 hover:text-slate-700"><X size={16} /></button>
+          </div>
         )}
 
         {/* WhatsApp Widget */}
