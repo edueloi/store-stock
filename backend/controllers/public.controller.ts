@@ -37,6 +37,7 @@ type StorefrontSettings = {
   delivery?: { pickup_enabled?: boolean; delivery_enabled?: boolean; cep_zones?: CepZone[] };
   order_notification_emails?: string;
   hide_product_description?: boolean; // lojista não quer descrição dos produtos na vitrine
+  hide_out_of_stock?: boolean; // vitrine lista só produtos com saldo (os esgotados somem do site)
 };
 
 function digits(value: unknown) {
@@ -132,6 +133,18 @@ export async function releaseExpiredStoreReservations() {
 // com preço oculto quando o lojista marcou "ocultar preço no site" (-1 é o sinal que os temas
 // exibem como "Sob consulta") e com estoque sempre disponível para produto sob encomenda.
 const STORE_ALWAYS_AVAILABLE = 99;
+
+/**
+ * Produto com saldo para a vitrine. Sem controle de estoque conta como disponível; com variações,
+ * basta uma combinação/opção com saldo; produto por medida usa o saldo em medida.
+ */
+function hasStoreStock(product: any): boolean {
+  if (product.track_stock === false) return true;
+  if (Number(product.stock_quantity) > 0) return true;
+  if (Number(product.measure_stock_quantity) > 0) return true;
+  if ((Array.isArray(product.skus) ? product.skus : []).some((s: any) => Number(s?.stock) > 0)) return true;
+  return (Array.isArray(product.variations) ? product.variations : []).some((v: any) => (v?.options ?? []).some((o: any) => Number(o?.stock) > 0));
+}
 function toPublicProduct(product: any) {
   const { cost_price: _cost, max_discount_pct: _maxDiscount, min_stock: _minStock, ...rest } = product;
   const out: any = { ...rest };
@@ -197,12 +210,16 @@ export async function getPublicStore(req: Request, res: Response) {
     const soldByProduct = new Map<number, number>();
     for (const row of soldRows) if (row.product_id != null) soldByProduct.set(row.product_id, Number(row._sum.quantity) || 0);
 
-    const hideDescription = Boolean(checkoutSettings(tenant).hide_product_description);
+    const storefront = checkoutSettings(tenant);
+    const hideDescription = Boolean(storefront.hide_product_description);
+    // Só vale quando a loja realmente controla estoque (venda sem controle ou encomenda não têm "esgotado").
+    const hideOutOfStock = storefront.hide_out_of_stock === true && !tenant.sell_without_stock_control && storefront.checkout_mode !== "order_request";
+    const visibleProducts = hideOutOfStock ? products.filter(hasStoreStock) : products;
 
     res.json({
       tenant: publicTenant(tenant),
       categories,
-      products: products.map((product) => {
+      products: visibleProducts.map((product) => {
         const publicProduct = { ...toPublicProduct(product), sold_count: soldByProduct.get(product.id) || 0 };
         return hideDescription ? { ...publicProduct, description: null } : publicProduct;
       }),

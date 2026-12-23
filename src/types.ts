@@ -67,6 +67,8 @@ export interface StorePolicies {
     show_whatsapp_widget?: boolean;
     /** Mantém os preços internos no sistema, mas os oculta na vitrine pública. */
     hide_prices?: boolean;
+    /** Vitrine lista só os produtos com saldo em estoque; os esgotados somem do site. */
+    hide_out_of_stock?: boolean;
     /** Desconto (%) para pagar no Pix: a vitrine mostra "R$ X no Pix" no produto. 0/vazio = não mostra. */
     pix_discount_pct?: number;
     /** Parcelamento sem juros no cartão: até quantas vezes. 0/1/vazio = não mostra. */

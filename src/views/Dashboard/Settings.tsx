@@ -4387,6 +4387,16 @@ export default function Settings({
                             Os preços continuam cadastrados para o PDV e a gestão. No site, o cliente verá “Sob encomenda” e solicitará a confirmação com a equipe.
                           </p>
                         </div>
+                        <div className="mt-4 border-t border-slate-100 pt-4">
+                          <Toggle
+                            checked={storefront.hide_out_of_stock === true}
+                            onChange={(value) => setStorefront({ hide_out_of_stock: value })}
+                            label="Mostrar no site só produtos com estoque"
+                          />
+                          <p className="ml-11 mt-1 text-[11px] leading-relaxed text-slate-500">
+                            Os produtos ativos aparecem na vitrine enquanto houver saldo. Quando o estoque zera, o produto some do site e volta sozinho assim que entrar mais. Não vale para produto sem controle de estoque nem para loja que vende sob encomenda.
+                          </p>
+                        </div>
                       </div>
                     </div>
                     <div className="grid gap-5 xl:grid-cols-2">
