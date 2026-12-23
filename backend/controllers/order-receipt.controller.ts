@@ -189,7 +189,7 @@ export async function sendOrderReceiptWhatsapp(req: Request, res: Response) {
   }
 }
 
-// ─── Histórico de trocas e devoluções ────────────────────────────────────────
+// ─── Histórico de trocas, devoluções e cancelamentos ─────────────────────────
 
 /** Dia "AAAA-MM-DD" no horário de Brasília (sem horário de verão desde 2019). */
 function dayBoundary(value: unknown, end: boolean): Date | null {
@@ -206,9 +206,12 @@ function cleanReason(reason: string | null): string {
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+type Line = { name: string; quantity: number; price: number };
+
 /**
- * Lista as trocas e devoluções do período (padrão: mês atual), mais recentes primeiro, já com tudo que o
- * comprovante precisa: produtos devolvidos (valor PAGO), produtos da troca, desconto, diferença e pagamento.
+ * Lista as trocas, devoluções e cancelamentos do período (padrão: mês atual), mais recentes primeiro, com tudo que o
+ * comprovante e a janela de detalhes precisam: quem registrou e quando, produtos devolvidos (valor PAGO e destino),
+ * produtos da troca, desconto, diferença, forma de pagamento, troco e se o dinheiro voltou ou virou crédito.
  */
 export async function listReturnsHistory(req: Request, res: Response) {
   const tenantId = (req as AuthenticatedRequest).user.tenantId;
@@ -227,25 +230,29 @@ export async function listReturnsHistory(req: Request, res: Response) {
         credit: true,
         order: {
           select: {
-            id: true, customer_name: true, customer_phone: true,
+            id: true, customer_name: true, customer_phone: true, created_at: true,
             items: { select: { id: true, name: true, product: { select: { name: true } } } },
           },
         },
       },
     });
 
-    // Trocas: a venda dos produtos novos fica ligada à devolução pela ação "exchanged" do pedido original.
+    // Ações do pedido original ligadas a cada devolução: "returned" (como o dinheiro foi tratado) e "exchanged" (venda da troca).
     const orderIds = [...new Set(returns.map((r) => r.order_id))];
     const actions = orderIds.length
-      ? await prisma.orderAction.findMany({ where: { tenant_id: tenantId, action: "exchanged", order_id: { in: orderIds } } })
+      ? await prisma.orderAction.findMany({ where: { tenant_id: tenantId, action: { in: ["returned", "exchanged"] }, order_id: { in: orderIds } } })
       : [];
-    type ExchangeMeta = { order_return_id?: number; exchange_order_id?: number; extra_discount?: number; paid?: number };
-    const metaByReturn = new Map<number, ExchangeMeta>();
+    type ActionMeta = { order_return_id?: number; exchange_order_id?: number; extra_discount?: number; paid?: number; refund_mode?: string; finance_id?: number | null };
+    const metaByReturn = new Map<number, { returned?: ActionMeta; exchanged?: ActionMeta }>();
     for (const a of actions) {
-      const m = (a.meta ?? {}) as ExchangeMeta;
-      if (m.order_return_id) metaByReturn.set(Number(m.order_return_id), m);
+      const m = (a.meta ?? {}) as ActionMeta;
+      if (!m.order_return_id) continue;
+      const entry = metaByReturn.get(Number(m.order_return_id)) ?? {};
+      if (a.action === "returned") entry.returned = m; else entry.exchanged = m;
+      metaByReturn.set(Number(m.order_return_id), entry);
     }
-    const exchangeIds = [...new Set([...metaByReturn.values()].map((m) => Number(m.exchange_order_id)).filter(Boolean))];
+
+    const exchangeIds = [...new Set([...metaByReturn.values()].map((m) => Number(m.exchanged?.exchange_order_id)).filter(Boolean))];
     const exchangeOrders = exchangeIds.length
       ? await prisma.order.findMany({
           where: { tenant_id: tenantId, id: { in: exchangeIds } },
@@ -254,36 +261,60 @@ export async function listReturnsHistory(req: Request, res: Response) {
       : [];
     const exchangeById = new Map(exchangeOrders.map((o) => [o.id, o]));
 
-    const rows = returns.map((ret) => {
+    const financeIds = [...new Set([...metaByReturn.values()].map((m) => Number(m.returned?.finance_id)).filter(Boolean))];
+    const finances = financeIds.length
+      ? await prisma.finance.findMany({ where: { tenant_id: tenantId, id: { in: financeIds } }, select: { id: true, amount: true, date: true } })
+      : [];
+    const financeById = new Map(finances.map((f) => [f.id, f]));
+
+    const returnRows = returns.map((ret) => {
       const nameById = new Map(ret.order.items.map((i) => [i.id, itemName(i)]));
-      const returned = ret.items.map((i) => ({ name: nameById.get(i.order_item_id) ?? "Produto", quantity: i.quantity, price: Number(i.unit_price) }));
-      const returnedTotal = round2(returned.reduce((s, i) => s + i.price * i.quantity, 0));
+      const returned = ret.items.map((i) => ({ name: nameById.get(i.order_item_id) ?? "Produto", quantity: i.quantity, price: Number(i.unit_price), restock: i.restock }));
+      const returnedTotal = round2(returned.reduce((sum, i) => sum + i.price * i.quantity, 0));
       const meta = metaByReturn.get(ret.id);
-      const exchangeOrder = meta?.exchange_order_id ? exchangeById.get(Number(meta.exchange_order_id)) : undefined;
+      const exchangeOrder = meta?.exchanged?.exchange_order_id ? exchangeById.get(Number(meta.exchanged.exchange_order_id)) : undefined;
 
       let exchange: null | {
-        order_id: number;
-        items: Array<{ name: string; quantity: number; price: number }>;
-        discount: number; difference: number; paid: number; payment_method: string | null;
+        order_id: number; items: Line[]; discount: number; difference: number; paid: number;
+        payment_method: string | null; payment_text: string; change: number;
       } = null;
+      let newNet = 0;
       if (exchangeOrder) {
         const items = exchangeOrder.items.map((i) => ({ name: itemName(i), quantity: i.quantity, price: Number(i.unit_price) }));
-        const discount = Number(meta?.extra_discount) || 0;
-        const newNet = Math.max(0, round2(items.reduce((s, i) => s + i.price * i.quantity, 0) - discount));
+        const discount = Number(meta?.exchanged?.extra_discount) || 0;
+        newNet = Math.max(0, round2(items.reduce((sum, i) => sum + i.price * i.quantity, 0) - discount));
         exchange = {
           order_id: exchangeOrder.id,
           items,
           discount,
           difference: round2(newNet - returnedTotal),
-          paid: Number(meta?.paid) || 0,
+          paid: Number(meta?.exchanged?.paid) || 0,
           payment_method: exchangeOrder.payment_method,
+          payment_text: paymentsText(exchangeOrder.payment_method),
+          change: Number(exchangeOrder.change_amount) || 0,
         };
       }
+
+      // Acerto: na troca, o valor devolvido que cobre os produtos novos é abatido da venda nova (não sai do caixa);
+      // só a sobra vira dinheiro devolvido ou crédito na loja.
+      const offset = exchange ? Math.min(newNet, returnedTotal) : 0;
+      const remainder = round2(returnedTotal - offset);
+      const finance = meta?.returned?.finance_id ? financeById.get(Number(meta.returned.finance_id)) : undefined;
+      const settlement = {
+        offset: round2(offset),
+        remainder,
+        credit: ret.credit ? { id: ret.credit.id, amount: Number(ret.credit.amount), balance: Number(ret.credit.balance), status: ret.credit.status } : null,
+        money_back: ret.credit ? 0 : remainder,
+        cash_entry: finance ? { amount: Number(finance.amount), date: finance.date } : null,
+      };
+
       return {
+        key: `r-${ret.id}`,
         id: ret.id,
         order_id: ret.order_id,
         created_at: ret.created_at,
         created_by: ret.created_by,
+        purchased_at: ret.order.created_at,
         reason: cleanReason(ret.reason),
         customer_name: ret.order.customer_name,
         customer_phone: ret.order.customer_phone,
@@ -293,10 +324,43 @@ export async function listReturnsHistory(req: Request, res: Response) {
         credit: ret.credit ? { id: ret.credit.id, amount: Number(ret.credit.amount) } : null,
         credit_amount: Number(ret.credit_amount),
         exchange,
+        settlement,
+        cancellation: null,
       };
     });
 
-    res.json({ from: from.toISOString(), to: to.toISOString(), truncated: returns.length >= 1000, rows });
+    // Cancelamentos da compra inteira no mesmo período.
+    const cancelled = await prisma.order.findMany({
+      where: { tenant_id: tenantId, status: "cancelled", cancelled_at: { gte: from, lte: to } },
+      orderBy: { cancelled_at: "desc" },
+      take: 1000,
+      include: { items: { include: { product: { select: { name: true } } } } },
+    });
+    const cancelRows = cancelled.map((o) => {
+      const items = o.items.map((i) => ({ name: itemName(i), quantity: i.quantity, price: Number(i.unit_price) }));
+      return {
+        key: `c-${o.id}`,
+        id: o.id,
+        order_id: o.id,
+        created_at: o.cancelled_at ?? o.created_at,
+        created_by: o.cancelled_by,
+        purchased_at: o.created_at,
+        reason: o.cancel_reason ?? "",
+        customer_name: o.customer_name,
+        customer_phone: o.customer_phone,
+        kind: "cancellation" as const,
+        returned: items.map((i) => ({ ...i, restock: true })),
+        returned_total: round2(Number(o.total_amount)),
+        credit: null,
+        credit_amount: 0,
+        exchange: null,
+        settlement: null,
+        cancellation: { payment_method: o.payment_method, payment_text: paymentsText(o.payment_method), total: Number(o.total_amount) },
+      };
+    });
+
+    const rows = [...returnRows, ...cancelRows].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    res.json({ from: from.toISOString(), to: to.toISOString(), truncated: returns.length >= 1000 || cancelled.length >= 1000, rows });
   } catch (err) {
     console.error("listReturnsHistory error:", err);
     res.status(500).json({ error: "Não foi possível carregar o histórico." });

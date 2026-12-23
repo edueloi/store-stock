@@ -1,30 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, BadgeDollarSign, Loader2, Receipt, RefreshCw, RotateCcw, Search, Wallet } from "lucide-react";
-import { Alert, Badge, Button, Modal, ModalFooter, StatCard, StatGrid } from "../ui";
-import { buildReturnReceiptText, type OrderReceiptTenant, type ReturnReceiptData } from "../../lib/thermalReceipt";
+import { ArrowLeftRight, BadgeDollarSign, Ban, Eye, Loader2, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { Alert, Badge, Button, StatCard, StatGrid } from "../ui";
+import type { OrderReceiptTenant } from "../../lib/thermalReceipt";
 import { cn } from "../../lib/utils";
-import OrderReceiptActions from "./OrderReceiptActions";
+import ReturnHistoryDetail, { kindLabel, type HistoryLine, type HistoryRow } from "./ReturnHistoryDetail";
 
 const token = () => localStorage.getItem("token") || "";
 const money = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v || 0);
 const orderNo = (id: number) => `#${String(id).padStart(6, "0")}`;
 
-interface Line { name: string; quantity: number; price: number }
-export interface HistoryRow {
-  id: number;
-  order_id: number;
-  created_at: string;
-  created_by: string | null;
-  reason: string;
-  customer_name: string | null;
-  customer_phone: string | null;
-  kind: "exchange" | "return";
-  returned: Line[];
-  returned_total: number;
-  credit: { id: number; amount: number } | null;
-  credit_amount: number;
-  exchange: null | { order_id: number; items: Line[]; discount: number; difference: number; paid: number; payment_method: string | null };
-}
+export type { HistoryRow };
 
 type Preset = "today" | "week" | "month" | "last_month" | "custom";
 const PRESETS: { id: Exclude<Preset, "custom">; label: string }[] = [
@@ -59,26 +44,7 @@ function monthRange(value: string): { from: string; to: string } | null {
   return { from: ymd(new Date(y, mo, 1)), to: ymd(new Date(y, mo + 1, 0)) };
 }
 
-function receiptData(row: HistoryRow): ReturnReceiptData {
-  const ex = row.exchange;
-  return {
-    orderId: row.order_id,
-    createdAt: row.created_at,
-    customerName: row.customer_name,
-    reason: row.reason,
-    returned: row.returned,
-    refundMode: row.credit ? "credit" : "cash",
-    exchange: ex?.items ?? [],
-    exchangeDiscount: ex?.discount ?? 0,
-    exchangeOrderId: ex?.order_id ?? null,
-    difference: ex?.difference ?? 0,
-    toPay: ex?.paid ?? 0,
-    change: 0,
-    payments: ex?.payment_method ?? null,
-  };
-}
-
-const describe = (lines: Line[]) => lines.map((l) => `${l.quantity}x ${l.name}`).join(" · ");
+const describe = (lines: HistoryLine[]) => lines.map((l) => `${l.quantity}x ${l.name}`).join(" · ");
 
 interface Props { tenant: OrderReceiptTenant | null }
 
@@ -86,13 +52,13 @@ interface Props { tenant: OrderReceiptTenant | null }
 export default function ReturnsHistory({ tenant }: Props) {
   const [preset, setPreset] = useState<Preset>("month");
   const [range, setRange] = useState(() => presetRange("month"));
-  const [kind, setKind] = useState<"all" | "exchange" | "return">("all");
+  const [kind, setKind] = useState<"all" | "exchange" | "return" | "cancellation">("all");
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [receiptRow, setReceiptRow] = useState<HistoryRow | null>(null);
+  const [detailKey, setDetailKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -126,15 +92,22 @@ export default function ReturnsHistory({ tenant }: Props) {
 
   const totals = useMemo(() => {
     const exchanges = filtered.filter((r) => r.kind === "exchange");
+    const returns = filtered.filter((r) => r.kind === "return");
+    const cancels = filtered.filter((r) => r.kind === "cancellation");
+    const refunded = [...exchanges, ...returns];
     return {
       total: filtered.length,
       exchanges: exchanges.length,
-      returns: filtered.length - exchanges.length,
-      returned: filtered.reduce((s, r) => s + r.returned_total, 0),
+      returns: returns.length,
+      cancels: cancels.length,
+      returned: refunded.reduce((s, r) => s + r.returned_total, 0),
+      cancelled: cancels.reduce((s, r) => s + r.returned_total, 0),
       paid: exchanges.reduce((s, r) => s + (r.exchange?.paid ?? 0), 0),
-      credits: filtered.reduce((s, r) => s + (r.credit?.amount ?? 0), 0),
+      credits: refunded.reduce((s, r) => s + (r.credit?.amount ?? 0), 0),
     };
   }, [filtered]);
+
+  const detailRow = useMemo(() => rows.find((r) => r.key === detailKey) ?? null, [rows, detailKey]);
 
   const pickPreset = (id: Exclude<Preset, "custom">) => { setPreset(id); setRange(presetRange(id)); };
   // O campo de mês só mostra valor quando o período é exatamente um mês inteiro.
@@ -164,7 +137,7 @@ export default function ReturnsHistory({ tenant }: Props) {
           onChange={(e) => { if (e.target.value) { setPreset("custom"); setRange((r) => ({ ...r, to: e.target.value })); } }}
           className="h-9 rounded-lg border border-slate-200 px-2 text-xs outline-none focus:border-blue-400" />
         <div className="flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="Tipo">
-          {([["all", "Todos"], ["exchange", "Trocas"], ["return", "Devoluções"]] as const).map(([id, label]) => (
+          {([["all", "Todos"], ["exchange", "Trocas"], ["return", "Devoluções"], ["cancellation", "Cancelamentos"]] as const).map(([id, label]) => (
             <button key={id} type="button" onClick={() => setKind(id)}
               className={cn("h-8 rounded-md px-3 text-[11px] font-semibold transition-colors",
                 kind === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700")}>
@@ -182,10 +155,11 @@ export default function ReturnsHistory({ tenant }: Props) {
 
       <StatGrid cols={4}>
         <StatCard title="Registros no período" value={totals.total} icon={RotateCcw} color="info"
-          description={`${totals.exchanges} troca${totals.exchanges === 1 ? "" : "s"} · ${totals.returns} devolu${totals.returns === 1 ? "ção" : "ções"}`} />
-        <StatCard title="Valor devolvido" value={money(totals.returned)} icon={ArrowLeftRight} color="warning" description="Pelo valor pago na venda" />
-        <StatCard title="Diferenças recebidas" value={money(totals.paid)} icon={BadgeDollarSign} color="success" description="Pagas pelo cliente nas trocas" />
-        <StatCard title="Créditos gerados" value={money(totals.credits)} icon={Wallet} color="purple" description="Saldo deixado na loja" />
+          description={`${totals.exchanges} troca${totals.exchanges === 1 ? "" : "s"} · ${totals.returns} devolu${totals.returns === 1 ? "ção" : "ções"} · ${totals.cancels} cancelamento${totals.cancels === 1 ? "" : "s"}`} />
+        <StatCard title="Valor devolvido" value={money(totals.returned)} icon={ArrowLeftRight} color="warning" description="Trocas e devoluções, pelo valor pago" />
+        <StatCard title="Compras canceladas" value={money(totals.cancelled)} icon={Ban} color="danger" description={`${totals.cancels} pedido${totals.cancels === 1 ? "" : "s"} cancelado${totals.cancels === 1 ? "" : "s"}`} />
+        <StatCard title="Diferenças recebidas" value={money(totals.paid)} icon={BadgeDollarSign} color="success"
+          description={`Pagas nas trocas · créditos gerados ${money(totals.credits)}`} />
       </StatGrid>
 
       {error && <Alert variant="error">{error}</Alert>}
@@ -197,10 +171,10 @@ export default function ReturnsHistory({ tenant }: Props) {
             <Loader2 size={14} className="animate-spin" /> Carregando histórico…
           </div>
         ) : filtered.length === 0 ? (
-          <div className="py-12 text-center text-[11px] font-semibold text-slate-400">Nenhuma troca ou devolução neste período</div>
+          <div className="py-12 text-center text-[11px] font-semibold text-slate-400">Nenhuma troca, devolução ou cancelamento neste período</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left text-xs">
+            <table className="w-full min-w-[980px] text-left text-xs">
               <thead className="border-b border-slate-100 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Data</th>
@@ -211,18 +185,19 @@ export default function ReturnsHistory({ tenant }: Props) {
                   <th className="px-3 py-2 font-semibold">Levou na troca</th>
                   <th className="px-3 py-2 text-right font-semibold">Devolvido R$</th>
                   <th className="px-3 py-2 font-semibold">Resultado</th>
-                  <th className="px-3 py-2 text-right font-semibold">Comprovante</th>
+                  <th className="px-3 py-2 font-semibold">Feito por</th>
+                  <th className="px-3 py-2 text-right font-semibold">Detalhes</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((r) => (
-                  <tr key={r.id} className="align-top hover:bg-slate-50/60">
+                  <tr key={r.key} onClick={() => setDetailKey(r.key)} className="cursor-pointer align-top hover:bg-slate-50/60">
                     <td className="whitespace-nowrap px-3 py-2 text-slate-500">
                       {new Date(r.created_at).toLocaleDateString("pt-BR")}{" "}
                       <span className="text-slate-300">{new Date(r.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
                     </td>
                     <td className="px-3 py-2">
-                      <Badge size="sm" color={r.kind === "exchange" ? "info" : "warning"}>{r.kind === "exchange" ? "Troca" : "Devolução"}</Badge>
+                      <Badge size="sm" color={r.kind === "exchange" ? "info" : r.kind === "return" ? "warning" : "danger"}>{kindLabel(r.kind)}</Badge>
                     </td>
                     <td className="px-3 py-2 font-mono text-[11px] font-semibold text-blue-700">{orderNo(r.order_id)}</td>
                     <td className="px-3 py-2 text-slate-700">{r.customer_name || "Balcão"}</td>
@@ -235,7 +210,7 @@ export default function ReturnsHistory({ tenant }: Props) {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-semibold text-slate-800">{money(r.returned_total)}</td>
                     <td className="px-3 py-2 text-[11px]">
-                      {r.exchange ? (
+                      {r.kind === "cancellation" ? <span className="font-semibold text-red-700">Compra cancelada</span> : r.exchange ? (
                         r.exchange.difference > 0.009 ? <span className="font-semibold text-emerald-700">Cliente pagou {money(r.exchange.paid || r.exchange.difference)}</span>
                           : r.exchange.difference < -0.009 ? <span className="font-semibold text-blue-700">Sobrou {money(Math.abs(r.exchange.difference))}</span>
                           : <span className="text-slate-500">Sem diferença</span>
@@ -243,8 +218,9 @@ export default function ReturnsHistory({ tenant }: Props) {
                         : <span className="text-slate-600">Devolvido {money(r.credit_amount)}</span>}
                       {r.exchange && r.exchange.discount > 0 && <p className="text-[10px] text-slate-400">Desconto na troca {money(r.exchange.discount)}</p>}
                     </td>
+                    <td className="max-w-[120px] truncate px-3 py-2 text-[11px] text-slate-500" title={r.created_by || undefined}>{r.created_by || "—"}</td>
                     <td className="px-3 py-2 text-right">
-                      <Button size="xs" variant="outline" iconLeft={<Receipt size={12} />} onClick={() => setReceiptRow(r)}>Comprovante</Button>
+                      <Button size="xs" variant="outline" iconLeft={<Eye size={12} />} onClick={(e) => { e.stopPropagation(); setDetailKey(r.key); }}>Detalhes</Button>
                     </td>
                   </tr>
                 ))}
@@ -254,22 +230,7 @@ export default function ReturnsHistory({ tenant }: Props) {
         )}
       </div>
 
-      {receiptRow && (
-        <Modal
-          open
-          onClose={() => setReceiptRow(null)}
-          size="sm"
-          title={receiptRow.kind === "exchange" ? "Comprovante da troca" : "Comprovante da devolução"}
-          subtitle={`${orderNo(receiptRow.order_id)} · ${new Date(receiptRow.created_at).toLocaleDateString("pt-BR")}`}
-          footer={<ModalFooter><Button variant="outline" onClick={() => setReceiptRow(null)}>Fechar</Button></ModalFooter>}
-        >
-          <OrderReceiptActions
-            text={buildReturnReceiptText(tenant, receiptData(receiptRow))}
-            title={receiptRow.kind === "exchange" ? "Comprovante de troca" : "Comprovante de devolução"}
-            whatsapp={{ orderId: receiptRow.order_id, kind: "return", returnId: receiptRow.id, phone: receiptRow.customer_phone }}
-          />
-        </Modal>
-      )}
+      {detailRow && <ReturnHistoryDetail row={detailRow} tenant={tenant} onClose={() => setDetailKey(null)} />}
     </div>
   );
 }
