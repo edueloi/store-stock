@@ -215,10 +215,12 @@ export async function getPublicStore(req: Request, res: Response) {
     // Só vale quando a loja realmente controla estoque (venda sem controle ou encomenda não têm "esgotado").
     const hideOutOfStock = storefront.hide_out_of_stock === true && !tenant.sell_without_stock_control && storefront.checkout_mode !== "order_request";
     const visibleProducts = hideOutOfStock ? products.filter(hasStoreStock) : products;
+    // Com os esgotados escondidos, categoria que ficou sem nenhum produto também some (evita página vazia).
+    const usedCategoryIds = hideOutOfStock ? new Set(visibleProducts.map((product) => product.category_id)) : null;
 
     res.json({
       tenant: publicTenant(tenant),
-      categories,
+      categories: usedCategoryIds ? categories.filter((category) => usedCategoryIds.has(category.id)) : categories,
       products: visibleProducts.map((product) => {
         const publicProduct = { ...toPublicProduct(product), sold_count: soldByProduct.get(product.id) || 0 };
         return hideDescription ? { ...publicProduct, description: null } : publicProduct;
