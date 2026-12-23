@@ -199,9 +199,9 @@ function dayBoundary(value: unknown, end: boolean): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** O motivo gravado leva no fim a anotação automática " | Troca por: …": no histórico ela aparece à parte. */
+/** O motivo gravado leva a anotação automática "Troca por: …" (sozinha ou depois de " | "): no histórico ela aparece à parte. */
 function cleanReason(reason: string | null): string {
-  return String(reason ?? "").split(/\s*\|\s*Troca por:/)[0].trim();
+  return String(reason ?? "").split(/(?:^|\s*\|\s*)Troca por:/)[0].trim();
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
