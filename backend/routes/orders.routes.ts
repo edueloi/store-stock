@@ -15,6 +15,7 @@ import {
   listOrderReturns,
   getOrderReturnPricing,
 } from "../controllers/orders.controller";
+import { sendOrderReceiptWhatsapp } from "../controllers/order-receipt.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
 import {getOrderShippingLabel,downloadOrderShippingLabel} from "../controllers/order-shipping-label.controller";
 
@@ -36,6 +37,7 @@ router.post("/:id/cancel", cancelOrder);
 router.get("/:id/returns", listOrderReturns);
 router.get("/:id/return-pricing", getOrderReturnPricing);
 router.post("/:id/returns", createOrderReturn);
+router.post("/:id/receipt-whatsapp", sendOrderReceiptWhatsapp);
 router.delete("/:id", deleteOrder);
 
 export default router;

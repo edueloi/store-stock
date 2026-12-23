@@ -513,6 +513,150 @@ export function buildOrderReceiptText(tenant: OrderReceiptTenant | null | undefi
   return receipt;
 }
 
+// ─── Comprovantes de troca/devolução e de cancelamento ───────────────────────
+// Mesmo formato de 42 colunas do cupom de venda, mas com a DESCRIÇÃO COMPLETA do produto
+// (quebrada em várias linhas, não cortada) — é o documento que o cliente leva na mão.
+
+function wrapReceiptText(value: string, width: number): string[] {
+  const words = String(value || "").split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (let word of words) {
+    while (word.length > width) {
+      if (cur) { lines.push(cur); cur = ""; }
+      lines.push(word.slice(0, width));
+      word = word.slice(width);
+    }
+    if (!cur) cur = word;
+    else if ((cur + " " + word).length <= width) cur += " " + word;
+    else { lines.push(cur); cur = word; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function receiptItemBlock(index: number, name: string, quantity: number, price: number): string {
+  const [first = "", ...rest] = wrapReceiptText(name || "Produto", W - 5);
+  let out = `${String(index + 1).padStart(3, "0")}  ${first}\n`;
+  rest.forEach((line) => { out += `     ${line}\n`; });
+  out += thermalRow(`     ${quantity} UN x ${thermalMoney(price)}`, thermalMoney(price * quantity)) + "\n";
+  return out;
+}
+
+function receiptNote(label: string, value: string): string {
+  const lines = wrapReceiptText(`${label}: ${value}`, W);
+  return lines.join("\n") + "\n";
+}
+
+function receiptPaymentsLabel(raw?: string | null): string[] {
+  if (!raw) return [];
+  return parseOrderReceiptPayments(raw).filter((p) => p.label !== "Não informado").map((p) => {
+    const inst = p.method === "credit" && p.installments > 1 ? ` ${p.installments}x` : "";
+    return thermalRow(`Forma Pagamento: ${p.label}${inst}`, p.amount > 0 ? `R$ ${thermalMoney(p.amount)}` : "");
+  });
+}
+
+export interface ReturnReceiptItem { name: string; quantity: number; price: number }
+
+export interface ReturnReceiptData {
+  orderId: number;
+  createdAt: string | Date;
+  customerName?: string | null;
+  reason?: string | null;
+  /** Produtos que voltaram, com o preço realmente PAGO (já com o desconto da venda). */
+  returned: ReturnReceiptItem[];
+  refundMode: "credit" | "cash";
+  /** Produtos novos levados na troca (lista vazia numa devolução simples). */
+  exchange: ReturnReceiptItem[];
+  exchangeDiscount: number;
+  exchangeOrderId?: number | null;
+  /** > 0 cliente paga · < 0 sobra para o cliente · 0 troca equivalente. */
+  difference: number;
+  toPay: number;
+  change: number;
+  /** Forma de pagamento da diferença, no formato guardado no pedido (ex.: "pix:8.00"). */
+  payments?: string | null;
+}
+
+export function buildReturnReceiptText(tenant: OrderReceiptTenant | null | undefined, d: ReturnReceiptData): string {
+  const isExchange = d.exchange.length > 0;
+  const returnedTotal = Math.round(d.returned.reduce((s, i) => s + i.price * i.quantity, 0) * 100) / 100;
+  const exchangeTotal = Math.round(d.exchange.reduce((s, i) => s + i.price * i.quantity, 0) * 100) / 100;
+  const exchangeNet = Math.max(0, Math.round((exchangeTotal - (d.exchangeDiscount || 0)) * 100) / 100);
+
+  let r = "\n";
+  r += buildReceiptHeader(tenant);
+  r += `${thermalRow(new Date(d.createdAt).toLocaleString("pt-BR"), `Pedido: #${String(d.orderId).padStart(6, "0")}`)}\n${thermalRule}\n`;
+  r += `${thermalCenter(isExchange ? "COMPROVANTE DE TROCA" : "COMPROVANTE DE DEVOLUÇÃO")}\n${thermalThin}\n`;
+  r += "PRODUTOS DEVOLVIDOS\n";
+  r += `${thermalThin}\n`;
+  d.returned.forEach((i, idx) => { r += receiptItemBlock(idx, i.name, i.quantity, i.price); });
+  r += `${thermalThin}\n`;
+  r += thermalRow("Total devolvido R$", thermalMoney(returnedTotal)) + "\n";
+  r += receiptNote("Cliente", d.customerName || "Consumidor final");
+  if (d.reason) r += receiptNote("Motivo", d.reason);
+
+  if (isExchange) {
+    r += `${thermalRule}\nPRODUTOS DA TROCA\n${thermalThin}\n`;
+    d.exchange.forEach((i, idx) => { r += receiptItemBlock(idx, i.name, i.quantity, i.price); });
+    r += `${thermalThin}\n`;
+    if (d.exchangeDiscount > 0) {
+      r += thermalRow("Subtotal", `R$ ${thermalMoney(exchangeTotal)}`) + "\n";
+      r += thermalRow("Desconto na troca", `- R$ ${thermalMoney(d.exchangeDiscount)}`) + "\n";
+    }
+    r += thermalRow("Valor dos produtos novos R$", thermalMoney(exchangeNet)) + "\n";
+    r += thermalRow("Abatido da devolução R$", thermalMoney(Math.min(returnedTotal, exchangeNet))) + "\n";
+    r += `${thermalRule}\n`;
+    if (d.difference > 0.009) {
+      r += thermalRow("Diferença paga R$", thermalMoney(d.toPay || d.difference)) + "\n";
+      receiptPaymentsLabel(d.payments).forEach((line) => { r += line + "\n"; });
+      if (d.change > 0) r += thermalRow("Troco R$", thermalMoney(d.change)) + "\n";
+    } else if (d.difference < -0.009) {
+      r += thermalRow("Sobra para o cliente R$", thermalMoney(Math.abs(d.difference))) + "\n";
+    } else {
+      r += `${thermalCenter("Troca equivalente, sem diferença")}\n`;
+    }
+    if (d.exchangeOrderId) r += thermalRow("Venda dos produtos novos", `#${String(d.exchangeOrderId).padStart(6, "0")}`) + "\n";
+  } else {
+    r += `${thermalRule}\n`;
+    r += thermalRow(d.refundMode === "credit" ? "Crédito na loja R$" : "Devolvido ao cliente R$", thermalMoney(returnedTotal)) + "\n";
+  }
+  r += `${thermalThin}\n${thermalCenter("Guarde este comprovante.")}\n${thermalCenter("Obrigado pela preferência!")}\n\n\n`;
+  return r;
+}
+
+export interface CancellationReceiptData {
+  orderId: number;
+  createdAt: string | Date;
+  cancelledAt: string | Date;
+  cancelledBy?: string | null;
+  reason?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  paymentMethod?: string | null;
+  total: number;
+  items: Array<{ product_name: string; quantity: number; unit_price: number | string }>;
+}
+
+export function buildCancellationReceiptText(tenant: OrderReceiptTenant | null | undefined, d: CancellationReceiptData): string {
+  let r = "\n";
+  r += buildReceiptHeader(tenant);
+  r += `${thermalRow(new Date(d.cancelledAt).toLocaleString("pt-BR"), `Pedido: #${String(d.orderId).padStart(6, "0")}`)}\n${thermalRule}\n`;
+  r += `${thermalCenter("COMPROVANTE DE CANCELAMENTO")}\n${thermalThin}\n`;
+  r += "PRODUTOS DA COMPRA CANCELADA\n";
+  r += `${thermalThin}\n`;
+  d.items.forEach((i, idx) => { r += receiptItemBlock(idx, i.product_name, i.quantity, Number(i.unit_price)); });
+  r += `${thermalThin}\n`;
+  r += receiptNote("Cliente", d.customerName || "Consumidor final");
+  r += thermalRow("Data da compra", new Date(d.createdAt).toLocaleDateString("pt-BR")) + "\n";
+  r += `${thermalRule}\n${thermalRow("Valor cancelado R$", thermalMoney(Number(d.total)))}\n${thermalRule}\n`;
+  receiptPaymentsLabel(d.paymentMethod).forEach((line) => { r += line + "\n"; });
+  if (d.cancelledBy) r += receiptNote("Cancelado por", d.cancelledBy);
+  if (d.reason) r += receiptNote("Motivo", d.reason);
+  r += `${thermalThin}\n${thermalCenter("Compra cancelada.")}\n${thermalCenter("Guarde este comprovante.")}\n\n\n`;
+  return r;
+}
+
 export function buildThermalHtml(text: string, title: string, logoHtml = ""): string {
   const escapeHtml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   return `<!DOCTYPE html>

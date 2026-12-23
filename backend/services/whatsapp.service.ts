@@ -2722,6 +2722,20 @@ export async function sendWhatsappDocument(
   });
 }
 
+// Envia uma mensagem de texto avulsa (ex.: comprovante de troca/cancelamento) pelo WhatsApp da loja.
+// Mesmo caminho do envio de documento: só Baileys, e o 55 é completado quando o número vem só com DDD.
+export async function sendWhatsappPlainText(tenantId: number, number: string, text: string) {
+  let normalizedPhone = normalizePhone(number);
+  if (!normalizedPhone) throw new Error("Informe um número de WhatsApp válido.");
+  if (normalizedPhone.length === 10 || normalizedPhone.length === 11) normalizedPhone = `55${normalizedPhone}`;
+  if (!text.trim()) throw new Error("Mensagem vazia.");
+  await sendBaileysRequest(tenantId, `/sessions/${tenantId}/send`, {
+    number: normalizedPhone,
+    messageType: "text",
+    payload: { text },
+  });
+}
+
 // Baileys é o único caminho de conexão oferecido hoje — Evolution nunca chegou a ser
 // configurado por nenhum tenant e fica só como fallback legado (acessível via
 // pingWhatsappEvolution para quem ainda tiver credenciais salvas manualmente). Por

@@ -7,6 +7,10 @@ import { Button, Input, Textarea, Modal, ModalFooter, Alert, Badge, SectionTitle
 import OrderReturnModal, { type OrderReturnResult } from "./OrderReturnModal";
 import OrdersHelpModal, { type OrdersHelpTopic } from "../../components/orders/OrdersHelpModal";
 import { cn } from "../../lib/utils";
+import OrderReceiptActions from "../../components/orders/OrderReceiptActions";
+import CancellationReceiptModal, { cancellationReceiptFromApi } from "../../components/orders/CancellationReceiptModal";
+import { returnReceiptFromResult } from "../../components/orders/returnReceipt";
+import { buildReturnReceiptText, type CancellationReceiptData, type OrderReceiptTenant } from "../../lib/thermalReceipt";
 
 interface OrderDetail extends Order {
   items: Array<{
@@ -74,6 +78,8 @@ export default function ReturnsExchanges() {
   const [loadingId, setLoadingId] = useState<number | null>(null);
   const [returnOrder, setReturnOrder] = useState<OrderDetail | null>(null);
   const [returnResult, setReturnResult] = useState<OrderReturnResult | null>(null);
+  const [tenant, setTenant] = useState<OrderReceiptTenant | null>(null);
+  const [cancelReceipt, setCancelReceipt] = useState<CancellationReceiptData | null>(null);
 
   const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -99,7 +105,7 @@ export default function ReturnsExchanges() {
     fetchOrders();
     fetch("/api/tenant", { headers: { Authorization: `Bearer ${token()}` } })
       .then((r) => r.json())
-      .then((d) => setReturnDeadlineDays(d?.return_deadline_days ?? null))
+      .then((d) => { setReturnDeadlineDays(d?.return_deadline_days ?? null); setTenant(d); })
       .catch(() => {});
   }, []);
 
@@ -153,10 +159,9 @@ export default function ReturnsExchanges() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
         body: JSON.stringify({ cancel_reason: cancelReason, cancelled_by: cancelledBy }),
       });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d?.error || "Não foi possível cancelar o pedido.");
-      }
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.error || "Não foi possível cancelar o pedido.");
+      setCancelReceipt(cancellationReceiptFromApi(d?.receipt));
       notify.success(`Pedido #${String(cancelOrder.id).padStart(6, "0")} cancelado. Estoque e caixa revertidos.`);
       setCancelOrder(null);
       setCancelReason("");
@@ -379,7 +384,18 @@ export default function ReturnsExchanges() {
             )}
           </div>
         )}
+        {returnResult && returnOrder && (
+          <div className="mt-3">
+            <OrderReceiptActions
+              text={buildReturnReceiptText(tenant, returnReceiptFromResult(returnOrder.id, returnOrder.customer_name, returnResult))}
+              title={returnResult.exchange.length > 0 ? "Comprovante de troca" : "Comprovante de devolução"}
+              whatsapp={{ orderId: returnOrder.id, kind: "return", returnId: returnResult.returnId, phone: returnOrder.customer_phone }}
+            />
+          </div>
+        )}
       </Modal>
+
+      {cancelReceipt && <CancellationReceiptModal data={cancelReceipt} tenant={tenant} onClose={() => setCancelReceipt(null)} />}
 
       {/* Cancelar compra */}
       <Modal

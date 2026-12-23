@@ -26,6 +26,13 @@ export interface OrderReturnResult {
   exchangeOrderId: number | null; // venda criada para os produtos novos
   toPay: number; // quanto o cliente pagou de diferença
   change: number; // troco devolvido (pagamento em dinheiro)
+  // Dados do comprovante (impressão / WhatsApp)
+  returnId: number | null;
+  createdAt: string;
+  reason: string; // motivo digitado pelo operador (sem a anotação automática da troca)
+  returned: { name: string; quantity: number; price: number }[]; // preço PAGO (com o desconto da venda)
+  exchangeDiscount: number;
+  payments: string; // forma de pagamento da diferença, no formato do pedido (ex.: "pix:8.00")
 }
 
 interface OrderReturnModalProps {
@@ -305,6 +312,15 @@ export default function OrderReturnModal({
         setError(data.error || "Falha ao registrar devolução");
         return;
       }
+      const returned = returnableItems
+        .map((item) => ({ name: item.product_name, quantity: lines[item.id]?.quantity ?? 0, price: paidPrice(item) }))
+        .filter((l) => l.quantity > 0);
+      const payments = (due > 0.009 ? payLinesPayload(payLines, due) : [])
+        .map((p) => {
+          const tokens = [p.method, p.brand ?? "", p.installments && p.installments > 1 ? `${p.installments}x` : ""];
+          return `${tokens.join("-").replace(/-+$/, "")}:${Number(p.amount).toFixed(2)}`;
+        })
+        .join("|");
       onSuccess({
         credit: data.credit ? { ...data.credit, amount: Number(data.credit.amount) } : null,
         creditAmount: Number(data.creditAmount) || 0,
@@ -314,6 +330,12 @@ export default function OrderReturnModal({
         exchangeOrderId: data.exchange_order_id ?? null,
         toPay: Number(data.to_pay) || 0,
         change: payCheck.change,
+        returnId: Number(data.orderReturnId) || null,
+        createdAt: new Date().toISOString(),
+        reason: fullReason,
+        returned,
+        exchangeDiscount: hasExchange ? exchangeDiscount : 0,
+        payments,
       });
     } catch {
       setError("Erro de conexão ao registrar devolução");

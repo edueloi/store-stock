@@ -607,7 +607,7 @@ export async function cancelOrder(req: Request, res: Response) {
 
     const order = await prisma.order.findFirst({
       where: { id: orderId, tenant_id: tenantId },
-      include: { items: true },
+      include: { items: { include: { product: { select: { name: true } } } } },
     });
 
     if (!order) {
@@ -713,7 +713,24 @@ export async function cancelOrder(req: Request, res: Response) {
     emitToTenant(tenantId, "stock:changed", { orderId });
     emitToTenant(tenantId, "finance:changed", { orderId });
 
-    res.json({ success: true, nfce: nfceCancel, nfe: nfeCancel });
+    // Dados para o comprovante de cancelamento (impressão/WhatsApp) — o pedido já foi carregado acima.
+    res.json({
+      success: true,
+      nfce: nfceCancel,
+      nfe: nfeCancel,
+      receipt: {
+        order_id: orderId,
+        created_at: order.created_at,
+        cancelled_at: new Date().toISOString(),
+        cancelled_by: cancelled_by || "Sistema",
+        cancel_reason: cancel_reason || null,
+        customer_name: order.customer_name,
+        customer_phone: order.customer_phone,
+        payment_method: order.payment_method,
+        total_amount: Number(order.total_amount),
+        items: order.items.map((i) => ({ product_name: i.product?.name ?? i.name, quantity: i.quantity, unit_price: Number(i.unit_price) })),
+      },
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Falha ao cancelar pedido" });

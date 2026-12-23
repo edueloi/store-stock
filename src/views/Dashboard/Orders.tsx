@@ -44,6 +44,10 @@ import { useToast } from "../../components/ui/Toast";
 import { onRealtimeAny } from "../../lib/realtime";
 import { fetchRemotePrintTerminals, requestRemotePrint, type RemotePrintTerminal } from "../../lib/remotePrint";
 import { printThermalText, buildOrderReceiptText } from "../../lib/thermalReceipt";
+import OrderReceiptActions from "../../components/orders/OrderReceiptActions";
+import CancellationReceiptModal, { cancellationReceiptFromApi } from "../../components/orders/CancellationReceiptModal";
+import { returnReceiptFromResult } from "../../components/orders/returnReceipt";
+import { buildReturnReceiptText, type CancellationReceiptData, type OrderReceiptTenant } from "../../lib/thermalReceipt";
 import { buildWarrantyDocumentHtml } from "../../lib/warrantyDocument";
 import { Printer, Pencil } from "lucide-react";
 import NfceDocumentModal, { isNfceDocumentProblem } from "../../components/fiscal/NfceDocumentModal";
@@ -471,6 +475,7 @@ export default function Orders() {
   const [cancelling, setCancelling] = useState(false);
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [returnResult, setReturnResult] = useState<OrderReturnResult | null>(null);
+  const [cancelReceipt, setCancelReceipt] = useState<CancellationReceiptData | null>(null);
 
   // Bulk selection state
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -1301,6 +1306,8 @@ ${
         body: JSON.stringify({ cancel_reason: cancelReason, cancelled_by: cancelledBy }),
       });
       if (res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setCancelReceipt(cancellationReceiptFromApi(d?.receipt));
         setShowCancelModal(false);
         setIsDetailModalOpen(false);
         setCancelReason("");
@@ -2423,7 +2430,18 @@ ${
             )}
           </div>
         )}
+        {returnResult && selectedOrder && (
+          <div className="mt-3">
+            <OrderReceiptActions
+              text={buildReturnReceiptText(tenant, returnReceiptFromResult(selectedOrder.id, selectedOrder.customer_name, returnResult))}
+              title={returnResult.exchange.length > 0 ? "Comprovante de troca" : "Comprovante de devolução"}
+              whatsapp={{ orderId: selectedOrder.id, kind: "return", returnId: returnResult.returnId, phone: selectedOrder.customer_phone }}
+            />
+          </div>
+        )}
       </Modal>
+
+      {cancelReceipt && <CancellationReceiptModal data={cancelReceipt} tenant={tenant} onClose={() => setCancelReceipt(null)} />}
 
       {/* Cancelar pedido */}
       <Modal
