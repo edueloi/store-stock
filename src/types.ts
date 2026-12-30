@@ -193,6 +193,7 @@ export interface Tenant {
   max_installments?: number;
   enabled_brands?: Record<string, boolean>;
   pass_fee_by_method?: Record<string, boolean>;
+  interest_free_installments?: number;
   require_cash_session?: boolean;
   print_cash_close_receipt?: boolean;
   logout_on_cash_close?: boolean;

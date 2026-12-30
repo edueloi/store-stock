@@ -54,6 +54,7 @@ import { CategoryGlyph } from "../components/categories/CategoryGlyph";
 import { maskBrWhatsapp, WHATSAPP_PLACEHOLDER } from "../lib/phoneBr";
 
 import { printReceiptFitted, printReceiptCopies, setTenantReceiptCopies } from "../lib/receiptWidth";
+import { isFeePassedToCustomer } from "../../shared/passFee";
 type PaymentMethod = "money" | "debit" | "credit" | "pix" | "crediario" | "boleto";
 type CardBrand = "visa" | "master" | "elo" | "amex" | "hiper" | "other";
 
@@ -355,6 +356,7 @@ export default function PDVStandalone() {
   const [cardFees, setCardFees]     = useState<Record<string, number[]>>({});
   const [passFeeToCustomer, setPassFeeToCustomer] = useState(false);
   const [passFeeByMethod, setPassFeeByMethod]     = useState<Record<string, boolean>>({});
+  const [interestFree, setInterestFree]               = useState(0);
   const [maxInstallments, setMaxInstallments]     = useState(12);
   const [enabledBrands, setEnabledBrands]         = useState<Record<string, boolean>>({ visa: true, master: true, elo: true, amex: true, hiper: true, other: true });
   // "Boleto à vista" só aparece se a loja ligou em Configurações > Pagamentos.
@@ -886,6 +888,7 @@ export default function PDVStandalone() {
       if (t.card_fees) setCardFees(t.card_fees);
       if (t.pass_fee_to_customer !== undefined) setPassFeeToCustomer(Boolean(t.pass_fee_to_customer));
       if (t.pass_fee_by_method) setPassFeeByMethod(t.pass_fee_by_method as Record<string, boolean>);
+      setInterestFree(Number(t.interest_free_installments) || 0);
       if (t.max_installments) setMaxInstallments(Number(t.max_installments));
       if (t.enabled_brands) setEnabledBrands(t.enabled_brands as Record<string, boolean>);
       setBoletoEnabled((t.payment_methods as Record<string, unknown> | null | undefined)?.boleto_avista === true);
@@ -1462,7 +1465,7 @@ export default function PDVStandalone() {
     return 0;
   };
   // isPassFee: true se qualquer método ativo tem repasse configurado
-  const isPassFee = (p: PaymentEntry) => !!(passFeeByMethod[p.method] ?? passFeeToCustomer);
+  const isPassFee = (p: PaymentEntry) => isFeePassedToCustomer(p.method, p.installments, passFeeByMethod, passFeeToCustomer, interestFree);
 
   // feeAmount total (considerando repasse por método)
   const feeAmount = payments.reduce((sum, p) => {
@@ -3919,6 +3922,7 @@ ${buildReceiptFooterHtml(warrantyPolicies)}
                             cardFees={cardFees}
                             maxInstallments={maxInstallments}
                             passFeeByMethod={passFeeByMethod}
+                            interestFree={interestFree}
                             enabledBrands={enabledBrands}
                             isOnline={isOnline}
                             onMethodChange={handleMethodChange}
@@ -5244,13 +5248,14 @@ ${buildReceiptFooterHtml(warrantyPolicies)}
 
 // ─── PAYMENT ROW (memoizado para não perder foco no input) ───────────────────
 const PaymentRow = React.memo(function PaymentRow({
-  payment: p, idx, total, paidAmount, showRemove, cardFees, maxInstallments, passFeeByMethod, enabledBrands, isOnline, onMethodChange, onUpdate, onRemove,
+  payment: p, idx, total, paidAmount, showRemove, cardFees, maxInstallments, passFeeByMethod, interestFree, enabledBrands, isOnline, onMethodChange, onUpdate, onRemove,
   crediarioEnabled, boletoEnabled, onCrediarioBlocked, onBoletoBlocked, morePaymentMenuFor, onToggleMoreMenu,
 }: {
   payment: PaymentEntry; idx: number; total: number; paidAmount: number;
   showRemove: boolean; cardFees: Record<string, number[]>;
   maxInstallments: number;
   passFeeByMethod: Record<string, boolean>;
+  interestFree: number;
   enabledBrands: Record<string, boolean>;
   isOnline: boolean;
   onMethodChange: (id: string, m: PaymentMethod) => void;
@@ -5438,7 +5443,9 @@ const PaymentRow = React.memo(function PaymentRow({
             const rate    = cardFees[p.cardBrand]?.[n - 1] ?? 0;
             const refAmt  = Number(p.amount) || total;
             // Se repassa taxa ao cliente: total com taxa / parcelas
-            const totalWithFee = passFeeToCustomer && rate > 0 ? refAmt * (1 + rate / 100) : refAmt;
+            const passes  = isFeePassedToCustomer("credit", n, passFeeByMethod, false, interestFree);
+            const semJuros = !passes && passFeeToCustomer && interestFree > 0 && n > 1 && n <= interestFree;
+            const totalWithFee = passes && rate > 0 ? refAmt * (1 + rate / 100) : refAmt;
             const perInst = refAmt > 0 ? totalWithFee / n : 0;
             const isSel   = p.installments === n;
             return (
@@ -5449,7 +5456,7 @@ const PaymentRow = React.memo(function PaymentRow({
                   : { background: "#f8fafc", border: "1px solid #e2e8f0", color: "#64748b" }}>
                 <span className="text-[11px] font-semibold leading-none">{n === 1 ? "1×" : `${n}×`}</span>
                 {perInst > 0 && <span className="text-[10px] font-semibold leading-none mt-0.5" style={{ color: isSel ? "rgba(167,243,208,0.95)" : "#94a3b8" }}>{perInst.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>}
-                {rate > 0 && <span className="text-[7px] font-semibold leading-none" style={{ color: isSel ? "rgba(167,243,208,0.8)" : passFeeToCustomer ? "#3b82f6" : "#cbd5e1" }}>{passFeeToCustomer ? `c/ ${rate}%` : `+${rate}%`}</span>}
+                {semJuros ? <span className="text-[7px] font-semibold leading-none" style={{ color: isSel ? "rgba(167,243,208,0.9)" : "#059669" }}>sem juros</span> : rate > 0 && <span className="text-[7px] font-semibold leading-none" style={{ color: isSel ? "rgba(167,243,208,0.8)" : passes ? "#3b82f6" : "#cbd5e1" }}>{passes ? `c/ ${rate}%` : `+${rate}%`}</span>}
               </button>
             );
           })}

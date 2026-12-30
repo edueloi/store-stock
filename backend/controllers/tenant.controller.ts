@@ -277,6 +277,7 @@ export async function updateTenant(req: Request, res: Response) {
     if (b.max_installments !== undefined)   data.max_installments   = Number(b.max_installments);
     if (b.enabled_brands !== undefined)     data.enabled_brands     = b.enabled_brands;
     if (b.pass_fee_by_method !== undefined) data.pass_fee_by_method = b.pass_fee_by_method;
+    if (b.interest_free_installments !== undefined) data.interest_free_installments = Math.min(24, Math.max(0, Math.floor(Number(b.interest_free_installments) || 0)));
     if (b.require_cash_session !== undefined) data.require_cash_session = Boolean(b.require_cash_session);
     if (b.print_cash_close_receipt !== undefined) data.print_cash_close_receipt = Boolean(b.print_cash_close_receipt);
     if (b.logout_on_cash_close !== undefined) data.logout_on_cash_close = Boolean(b.logout_on_cash_close);

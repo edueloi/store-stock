@@ -1273,7 +1273,7 @@ export async function invoiceServiceOrder(req: Request, res: Response) {
 
     const tenantData = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { card_fees: true, pass_fee_to_customer: true, pass_fee_by_method: true },
+      select: { card_fees: true, pass_fee_to_customer: true, pass_fee_by_method: true, interest_free_installments: true },
     });
     const cardFees = (tenantData?.card_fees ?? {}) as Record<string, number[]>;
 
@@ -1291,6 +1291,7 @@ export async function invoiceServiceOrder(req: Request, res: Response) {
       surcharge: body.surcharge,
       passFeeToCustomer: tenantData?.pass_fee_to_customer,
       passFeeByMethod: (tenantData?.pass_fee_by_method ?? null) as Record<string, boolean> | null,
+      interestFreeInstallments: tenantData?.interest_free_installments,
     });
     const { crediarioAmount, boletoAmount, discountVal, surchargeVal, roundedFee, roundedPassedFee } = calc;
     await assertCrediarioAllowed(tenantId, order.customer_id, crediarioAmount);

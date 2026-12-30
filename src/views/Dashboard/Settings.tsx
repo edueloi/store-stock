@@ -1328,6 +1328,8 @@ export default function Settings({
     hiper: true,
     other: true,
   });
+  // Crédito sem juros até N parcelas (0 = sem corte): da parcela N+1 em diante a taxa da máquina vai para o cliente
+  const [interestFreeInstallments, setInterestFreeInstallments] = useState(0);
   // Repasse de taxa por método: { credit: false, debit: false, pix: false }
   const [passFeeByMethod, setPassFeeByMethod] = useState<
     Record<string, boolean>
@@ -1492,6 +1494,7 @@ export default function Settings({
           setEnabledBrands(d.enabled_brands as Record<string, boolean>);
         if (d?.pass_fee_by_method)
           setPassFeeByMethod(d.pass_fee_by_method as Record<string, boolean>);
+        setInterestFreeInstallments(Number(d?.interest_free_installments) || 0);
         if (d?.crediario_interest_rate !== undefined)
           setCrediarioInterestRate(Number(d.crediario_interest_rate));
         if (d?.crediario_grace_days !== undefined)
@@ -2002,6 +2005,7 @@ export default function Settings({
           max_installments: maxInstallments,
           enabled_brands: enabledBrands,
           pass_fee_by_method: passFeeByMethod,
+          interest_free_installments: interestFreeInstallments,
         }),
       });
       if (res.ok) {
@@ -4797,6 +4801,37 @@ export default function Settings({
                             onChange={() => togglePassFee("credit")}
                           />
                         </div>
+
+                        {/* Sem juros até N parcelas — só faz sentido com o repasse ligado */}
+                        {passFeeByMethod["credit"] && (
+                          <div className="flex items-center justify-between gap-4 p-4 bg-white border border-slate-200 rounded-lg">
+                            <div>
+                              <p className="text-[12px] font-semibold text-slate-700">
+                                Sem juros até
+                              </p>
+                              <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                                {interestFreeInstallments > 0
+                                  ? `Até ${interestFreeInstallments}× a loja absorve a taxa da máquina. A partir de ${interestFreeInstallments + 1}× a taxa é somada ao total do cliente.`
+                                  : "0 = repassa a taxa em todas as parcelas. Defina um número para a loja absorver a taxa até essa parcela."}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Button onClick={() =>
+                                  setInterestFreeInstallments((v) => Math.max(0, v - 1))
+                                } variant="outline" size="sm" className="px-0 w-8">
+                                −
+                              </Button>
+                              <span className="w-10 text-center font-mono font-semibold text-[16px] text-slate-800">
+                                {interestFreeInstallments}×
+                              </span>
+                              <Button onClick={() =>
+                                  setInterestFreeInstallments((v) => Math.min(maxInstallments, v + 1))
+                                } variant="outline" size="sm" className="px-0 w-8">
+                                +
+                              </Button>
+                            </div>
+                          </div>
+                        )}
 
                         {/* Máximo de parcelas */}
                         <div className="flex items-center justify-between gap-4 p-4 bg-white border border-slate-200 rounded-lg">

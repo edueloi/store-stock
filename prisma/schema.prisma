@@ -42,6 +42,7 @@ model Tenant {
   max_installments     Int     @default(12)
   enabled_brands       Json?
   pass_fee_by_method   Json?
+  interest_free_installments Int @default(0)
   terminal_config      Json?
   require_cash_session Boolean @default(false)
   print_cash_close_receipt Boolean @default(false)

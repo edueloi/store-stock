@@ -1,6 +1,7 @@
 import { buildReceiptFooterText, buildReceiptFooterHtml } from "../../../shared/receiptFooter";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { downloadAuthenticatedFile } from "../../lib/downloadFile";
+import { isFeePassedToCustomer } from "../../../shared/passFee";
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, User, CreditCard,
   Banknote, Percent, CheckCircle2, Package, X, QrCode, Tag,
@@ -344,6 +345,7 @@ export default function PDV() {
   const [cardFees, setCardFees]         = useState<Record<string, number[]>>({});
   const [passFeeToCustomer, setPassFeeToCustomer] = useState(false);
   const [passFeeByMethod, setPassFeeByMethod]     = useState<Record<string, boolean>>({});
+  const [interestFree, setInterestFree]               = useState(0);
   const [maxInstallments, setMaxInstallments]     = useState(12);
   const [enabledBrands, setEnabledBrands]         = useState<Record<string, boolean>>({ visa: true, master: true, elo: true, amex: true, hiper: true, other: true });
   // "Boleto à vista" só aparece se a loja ligou em Configurações > Pagamentos.
@@ -461,6 +463,7 @@ export default function PDV() {
         if (d?.card_fees) setCardFees(d.card_fees);
         if (d?.pass_fee_to_customer !== undefined) setPassFeeToCustomer(Boolean(d.pass_fee_to_customer));
         if (d?.pass_fee_by_method) setPassFeeByMethod(d.pass_fee_by_method as Record<string, boolean>);
+        setInterestFree(Number(d?.interest_free_installments) || 0);
         if (d?.max_installments) setMaxInstallments(Number(d.max_installments));
         if (d?.enabled_brands) setEnabledBrands(d.enabled_brands as Record<string, boolean>);
         setBoletoEnabled(d?.payment_methods?.boleto_avista === true);
@@ -947,7 +950,7 @@ export default function PDV() {
     if (p.method === "pix")    return cardFees["pix"]?.[0] ?? 0;
     return 0;
   };
-  const isPassFee = (p: PaymentEntry) => !!(passFeeByMethod[p.method] ?? passFeeToCustomer);
+  const isPassFee = (p: PaymentEntry) => isFeePassedToCustomer(p.method, p.installments, passFeeByMethod, passFeeToCustomer, interestFree);
 
   const feeAmount = payments.reduce((sum, p) => {
     const rate = getFeeRate(p);
@@ -3840,7 +3843,9 @@ export default function PDV() {
                                 {installOpts.map((n) => {
                                   const rate      = cardFees[p.cardBrand]?.[n - 1] ?? 0;
                                   const pAmt2     = Number(p.amount) || 0;
-                                  const totalWFee = pAmt2 > 0 && rate > 0 ? (passFeeToCustomer ? pAmt2 * (1 + rate / 100) : pAmt2) : pAmt2;
+                                  const passes    = isFeePassedToCustomer("credit", n, passFeeByMethod, passFeeToCustomer, interestFree);
+                                  const semJuros  = !passes && interestFree > 0 && n > 1 && n <= interestFree && !!(passFeeByMethod["credit"] ?? passFeeToCustomer);
+                                  const totalWFee = pAmt2 > 0 && rate > 0 ? (passes ? pAmt2 * (1 + rate / 100) : pAmt2) : pAmt2;
                                   const perInst   = n > 1 && pAmt2 > 0 ? totalWFee / n : 0;
                                   const isActive  = p.installments === n;
                                   return (
@@ -3850,9 +3855,11 @@ export default function PDV() {
                                         isActive ? "bg-emerald-600 border-emerald-500 text-white shadow-sm" : "bg-white border-slate-200 text-slate-500 hover:border-slate-400"
                                       )}>
                                       <span className="text-[10px] font-semibold">{n === 1 ? "À vista" : `${n}×`}</span>
-                                      {rate > 0 && (
-                                        <span className={cn("text-[7px] font-semibold", isActive ? "text-emerald-200" : passFeeToCustomer ? "text-blue-500" : "text-amber-500")}>
-                                          {passFeeToCustomer ? `c/ ${rate}%` : `+${rate}%`}
+                                      {semJuros ? (
+                                        <span className={cn("text-[7px] font-semibold", isActive ? "text-emerald-200" : "text-emerald-600")}>sem juros</span>
+                                      ) : rate > 0 && (
+                                        <span className={cn("text-[7px] font-semibold", isActive ? "text-emerald-200" : passes ? "text-blue-500" : "text-amber-500")}>
+                                          {passes ? `c/ ${rate}%` : `+${rate}%`}
                                         </span>
                                       )}
                                       {perInst > 0 && (

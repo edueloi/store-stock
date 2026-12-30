@@ -167,7 +167,7 @@ export async function getMyTerminal(req: Request, res: Response) {
 const SNAPSHOT_TENANT_FIELDS = [
   "id", "name", "document", "phone", "whatsapp", "logo_url", "primary_color", "address", "address_street", "address_number",
   "address_complement", "address_district", "address_city", "address_state", "address_zip", "card_fees",
-  "pass_fee_to_customer", "pass_fee_by_method", "max_installments", "enabled_brands", "crediario_interest_rate",
+  "pass_fee_to_customer", "pass_fee_by_method", "interest_free_installments", "max_installments", "enabled_brands", "crediario_interest_rate",
   "crediario_grace_days", "require_cash_session", "print_cash_close_receipt", "logout_on_cash_close",
   "sell_without_stock_control", "auto_print_receipt", "receipt_copies", "policies",
 ] as const;

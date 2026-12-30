@@ -1,5 +1,6 @@
 import { prisma } from "../config/prisma";
 import { parsePaymentMethod, computeSegmentFeeRaw } from "./payment-method";
+import { isFeePassedToCustomer } from "../../shared/passFee";
 
 // Núcleo de pagamento compartilhado entre PDV (sales.controller), Faturar OS
 // (service-orders.controller) e Converter Orçamento (quotes.controller):
@@ -26,6 +27,7 @@ export interface SalePaymentTotalsInput {
   surcharge?: number;
   passFeeToCustomer?: boolean;
   passFeeByMethod?: Record<string, boolean> | null;
+  interestFreeInstallments?: number | null;
 }
 
 export function computeSalePaymentTotals(input: SalePaymentTotalsInput) {
@@ -38,16 +40,14 @@ export function computeSalePaymentTotals(input: SalePaymentTotalsInput) {
   const discountVal = Math.min(Math.max(Number(input.discount) || 0, 0), baseAmount);
   const surchargeVal = Math.max(Number(input.surcharge) || 0, 0);
 
-  const isPassFee = (method: string): boolean => {
-    if (passFeeByMethod && passFeeByMethod[method] !== undefined) return !!passFeeByMethod[method];
-    return !!passFeeToCustomer;
-  };
+  const isPassFee = (method: string, installments?: number): boolean =>
+    isFeePassedToCustomer(method, installments, passFeeByMethod, passFeeToCustomer, Number(input.interestFreeInstallments) || 0);
 
   // A taxa incide sobre o valor efetivamente pago (já com desconto), como no PDV.
   const discountFactor = baseAmount > 0 ? Math.max(0, (baseAmount - discountVal) / baseAmount) : 1;
   const machineFee = segments.reduce((sum, seg) => sum + computeSegmentFeeRaw(seg, cardFees, discountFactor), 0);
   const passedFee = segments.reduce(
-    (sum, seg) => (isPassFee(seg.method) ? sum + computeSegmentFeeRaw(seg, cardFees, discountFactor) : sum),
+    (sum, seg) => (isPassFee(seg.method, seg.installments) ? sum + computeSegmentFeeRaw(seg, cardFees, discountFactor) : sum),
     0,
   );
   const roundedFee = round2(machineFee);

@@ -17,6 +17,7 @@ import { buildCashCloseFullReceiptText, buildOrderReceiptText, printThermalText,
 import { cancelHeldSale, createHeldSale, getOpenHeldSalesCount, listHeldSales, resumeHeldSale, type HeldSale } from "../lib/heldSales";
 import { ClassicCloseCash, ClassicLogin, ClassicOpenCash } from "../components/pdv/ClassicCash";
 import { ToastProvider } from "../components/ui/Toast";
+import { isFeePassedToCustomer } from "../../shared/passFee";
 
 // ─── Caixa Clássico ──────────────────────────────────────────────────────────
 // Segundo modelo de PDV: tela de balcão tradicional, toda por teclado (F2…F10), com
@@ -275,6 +276,7 @@ function ClassicPDV() {
   const cardFees = (tenant.card_fees ?? {}) as Record<string, number[]>;
   const passFeeToCustomer = !!tenant.pass_fee_to_customer;
   const passFeeByMethod = (tenant.pass_fee_by_method ?? {}) as Record<string, boolean>;
+  const interestFree = Number(tenant.interest_free_installments) || 0;
   const maxInstallments = Number(tenant.max_installments) || 12;
   // "Boleto à vista" só aparece se a loja ligou em Configurações > Pagamentos.
   const boletoEnabled = (tenant.payment_methods as Record<string, unknown> | null | undefined)?.boleto_avista === true;
@@ -573,7 +575,7 @@ function ClassicPDV() {
     if (p.method === "pix") return cardFees["pix"]?.[0] ?? 0;
     return 0;
   };
-  const isPassFee = (p: PaymentEntry) => !!(passFeeByMethod[p.method] ?? passFeeToCustomer);
+  const isPassFee = (p: PaymentEntry) => isFeePassedToCustomer(p.method, p.installments, passFeeByMethod, passFeeToCustomer, interestFree);
   const feeAmount = payments.reduce((sum, p) => {
     const rate = feeRate(p);
     if (!rate) return sum;

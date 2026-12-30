@@ -11,6 +11,7 @@ import { assertBoletoAllowed, createCrediarioDebt, SalePaymentError } from "../u
 import { decrementProductStock, returnProductStock } from "../utils/stock-adjust";
 import { emitToTenant } from "../services/realtime.service";
 import { expireWhatsappReservations } from "../services/whatsapp-held-sale.service";
+import { isFeePassedToCustomer } from "../../shared/passFee";
 
 function getTenantId(req: Request) {
   return (req as AuthenticatedRequest).user.tenantId;
@@ -110,11 +111,11 @@ export async function finalizeSaleOrder(params: FinalizeSaleParams): Promise<{ o
     cashSessionId, isOfflineSync, heldSaleId, changeAmount,
   } = params;
 
+  // "Sem juros até N parcelas" vem da loja (banco), nunca do navegador.
+  let interestFreeInstallments = 0;
   // Resolve se um segmento de pagamento repassa taxa ao cliente
-  const isPassFeeForSegment = (method: string): boolean => {
-    if (passFeeByMethod && passFeeByMethod[method] !== undefined) return !!passFeeByMethod[method];
-    return !!passFeeToCustomer;
-  };
+  const isPassFeeForSegment = (method: string, installments?: number): boolean =>
+    isFeePassedToCustomer(method, installments, passFeeByMethod, passFeeToCustomer, interestFreeInstallments);
 
   {
     // Idempotency: offline-queued sales retry with the same clientSaleId —
@@ -132,9 +133,10 @@ export async function finalizeSaleOrder(params: FinalizeSaleParams): Promise<{ o
     // Load tenant card fees to compute machine fee internally
     const tenantData = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { card_fees: true, require_cash_session: true, sell_without_stock_control: true },
+      select: { card_fees: true, require_cash_session: true, sell_without_stock_control: true, interest_free_installments: true },
     });
     const cardFees = (tenantData?.card_fees ?? {}) as Record<string, number[]>;
+    interestFreeInstallments = Number(tenantData?.interest_free_installments) || 0;
 
     // Bloqueia a venda se o tenant exige controle de caixa e não há sessão válida informada
     let resolvedCashSessionId: number | null = cashSessionId ?? null;
@@ -219,7 +221,7 @@ export async function finalizeSaleOrder(params: FinalizeSaleParams): Promise<{ o
 
     // Taxa repassada ao cliente (soma dos segmentos com repasse ativo)
     const passedFee = pmSegments.reduce((sum, seg) => {
-      if (!isPassFeeForSegment(seg.method)) return sum;
+      if (!isPassFeeForSegment(seg.method, seg.installments)) return sum;
       return sum + computeSegmentFeeRaw(seg, cardFees, discountFactor);
     }, 0);
     const roundedPassedFee = Math.round(passedFee * 100) / 100;

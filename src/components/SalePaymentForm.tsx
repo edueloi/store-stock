@@ -5,6 +5,7 @@ import { Button, IconButton } from "./ui/Button";
 import { Input, Select } from "./ui/Input";
 import { Tabs } from "./ui/Tabs";
 import { CARD_BRANDS, CardBrand } from "../lib/payment-constants";
+import { isFeePassedToCustomer } from "../../shared/passFee";
 
 // Formulário de pagamento da venda — mesmo visual/regras do checkout do PDV
 // (PDV.tsx, etapa "payment"), reutilizado por "Faturar OS" e "Converter orçamento
@@ -36,6 +37,7 @@ export interface SalePaymentSettings {
   cardFees: Record<string, number[]>;
   passFeeToCustomer: boolean;
   passFeeByMethod: Record<string, boolean>;
+  interestFreeInstallments: number;
   maxInstallments: number;
   enabledBrands: Record<string, boolean>;
   /** Forma "Boleto à vista" ligada em Configurações > Pagamentos (payment_methods.boleto_avista). */
@@ -79,6 +81,7 @@ export function parseSalePaymentSettings(tenant: unknown): SalePaymentSettings {
     cardFees: (t.card_fees as Record<string, number[]>) ?? {},
     passFeeToCustomer: Boolean(t.pass_fee_to_customer),
     passFeeByMethod: (t.pass_fee_by_method as Record<string, boolean>) ?? {},
+    interestFreeInstallments: Number(t.interest_free_installments) || 0,
     maxInstallments: Number(t.max_installments) || 12,
     enabledBrands: (t.enabled_brands as Record<string, boolean>) ?? { visa: true, master: true, elo: true, amex: true, hiper: true, other: true },
     boletoEnabled: (t.payment_methods as Record<string, unknown> | null | undefined)?.boleto_avista === true,
@@ -113,7 +116,7 @@ export function computeSalePayment(baseAmount: number, state: SalePaymentFormSta
     if (p.method === "pix") return settings.cardFees["pix"]?.[0] ?? 0;
     return 0;
   };
-  const isPassFee = (p: SalePaymentEntry) => !!(settings.passFeeByMethod[p.method] ?? settings.passFeeToCustomer);
+  const isPassFee = (p: SalePaymentEntry) => isFeePassedToCustomer(p.method, p.installments, settings.passFeeByMethod, settings.passFeeToCustomer, settings.interestFreeInstallments);
 
   const feeOf = (p: SalePaymentEntry) => {
     const rate = getFeeRate(p);
@@ -339,7 +342,9 @@ export default function SalePaymentForm({
                   <div className={`grid ${instCols} gap-1`}>
                     {installOpts.map((n) => {
                       const rate = settings.cardFees[p.cardBrand]?.[n - 1] ?? 0;
-                      const totalWFee = pAmt > 0 && rate > 0 ? (settings.passFeeToCustomer ? pAmt * (1 + rate / 100) : pAmt) : pAmt;
+                      const passes = isFeePassedToCustomer("credit", n, settings.passFeeByMethod, settings.passFeeToCustomer, settings.interestFreeInstallments);
+                      const semJuros = !passes && settings.interestFreeInstallments > 0 && n > 1 && n <= settings.interestFreeInstallments && !!(settings.passFeeByMethod["credit"] ?? settings.passFeeToCustomer);
+                      const totalWFee = pAmt > 0 && rate > 0 ? (passes ? pAmt * (1 + rate / 100) : pAmt) : pAmt;
                       const perInst = n > 1 && pAmt > 0 ? totalWFee / n : 0;
                       const isActive = p.installments === n;
                       return (
@@ -347,9 +352,11 @@ export default function SalePaymentForm({
                           className={cn("flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 transition-all",
                             isActive ? "border-emerald-500 bg-emerald-600 text-white shadow-sm" : "border-slate-200 bg-white text-slate-500 hover:border-slate-400")}>
                           <span className="text-[11px] font-medium">{n === 1 ? "À vista" : `${n}×`}</span>
-                          {rate > 0 && (
-                            <span className={cn("text-[10px] font-medium", isActive ? "text-emerald-200" : settings.passFeeToCustomer ? "text-blue-600" : "text-amber-600")}>
-                              {settings.passFeeToCustomer ? `c/ ${rate}%` : `+${rate}%`}
+                          {semJuros ? (
+                            <span className={cn("text-[10px] font-medium", isActive ? "text-emerald-200" : "text-emerald-600")}>sem juros</span>
+                          ) : rate > 0 && (
+                            <span className={cn("text-[10px] font-medium", isActive ? "text-emerald-200" : passes ? "text-blue-600" : "text-amber-600")}>
+                              {passes ? `c/ ${rate}%` : `+${rate}%`}
                             </span>
                           )}
                           {perInst > 0 && (
