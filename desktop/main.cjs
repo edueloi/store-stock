@@ -526,9 +526,6 @@ function buildMenu() {
         { label: "Finalizar Venda", accelerator: fkey("F8"), click: () => mainWindow.webContents.send("pdv:shortcut", "checkout") },
         { label: "Nova Venda / Limpar Carrinho", accelerator: fkey("F9"), click: () => mainWindow.webContents.send("pdv:shortcut", "new-sale") },
         { type: "separator" },
-        { label: "Orçamentos", accelerator: "CmdOrCtrl+Alt+O", click: () => openToolWindow("orcamentos") },
-        { label: "Ordens de Serviço", accelerator: "CmdOrCtrl+Alt+S", click: () => openToolWindow("os") },
-        { type: "separator" },
         {
           label: "Reconfigurar Terminal...",
           click: async () => {
@@ -591,6 +588,8 @@ function buildMenu() {
         { label: "Sair", accelerator: "CmdOrCtrl+Q", click: () => { isQuitting = true; app.quit(); } },
       ],
     },
+    { label: "Orçamentos", accelerator: "CmdOrCtrl+Alt+O", click: () => openToolWindow("orcamentos") },
+    { label: "Ordens de Serviço", accelerator: "CmdOrCtrl+Alt+S", click: () => openToolWindow("os") },
     {
       label: "Exibir",
       submenu: [

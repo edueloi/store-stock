@@ -18,7 +18,6 @@ import { cancelHeldSale, createHeldSale, getOpenHeldSalesCount, listHeldSales, r
 import { ClassicCloseCash, ClassicLogin, ClassicOpenCash } from "../components/pdv/ClassicCash";
 import { ToastProvider } from "../components/ui/Toast";
 import { isFeePassedToCustomer } from "../../shared/passFee";
-import { openSystemWindow } from "../lib/systemWindows";
 
 // ─── Caixa Clássico ──────────────────────────────────────────────────────────
 // Segundo modelo de PDV: tela de balcão tradicional, toda por teclado (F2…F10), com
@@ -1476,8 +1475,6 @@ function ClassicPDV() {
             {lastReceipt && window.boxsysDesktop?.printReceipt && (
               <button className="flex h-10 w-full items-center px-3 text-left text-[13px] font-medium hover:bg-slate-50" onClick={() => { void printThermalText(lastReceipt, "Cupom").then((r) => { if (!r.ok) flash(r.error || "Falha ao imprimir."); }); setModal(null); }}>Reimprimir último cupom</button>
             )}
-            <button className="flex h-10 w-full items-center px-3 text-left text-[13px] font-medium hover:bg-slate-50" onClick={() => { setModal(null); openSystemWindow("orcamentos"); }}>Orçamentos</button>
-            <button className="flex h-10 w-full items-center px-3 text-left text-[13px] font-medium hover:bg-slate-50" onClick={() => { setModal(null); openSystemWindow("os"); }}>Ordens de Serviço</button>
             {cashSession && <button className="flex h-10 w-full items-center px-3 text-left text-[13px] font-medium hover:bg-slate-50" onClick={() => { setModal(null); setShowCloseCash(true); }}>Fechar caixa</button>}
             <button className="flex h-10 w-full items-center px-3 text-left text-[13px] font-semibold text-rose-700 hover:bg-rose-50" onClick={logout}>Sair do PDV</button>
           </div>
