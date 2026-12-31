@@ -55,6 +55,7 @@ import { maskBrWhatsapp, WHATSAPP_PLACEHOLDER } from "../lib/phoneBr";
 
 import { printReceiptFitted, printReceiptCopies, setTenantReceiptCopies } from "../lib/receiptWidth";
 import { isFeePassedToCustomer } from "../../shared/passFee";
+import { openSystemWindow } from "../lib/systemWindows";
 type PaymentMethod = "money" | "debit" | "credit" | "pix" | "crediario" | "boleto";
 type CardBrand = "visa" | "master" | "elo" | "amex" | "hiper" | "other";
 
@@ -2715,6 +2716,16 @@ ${buildReceiptFooterHtml(warrantyPolicies)}
           <Button variant="outline" size="lg" onClick={() => setShowSaleHistoryDrawer(true)} title="Histórico de Vendas — buscar e reimprimir cupom" aria-label="Histórico de Vendas"
             iconLeft={<Printer size={14} className="text-sky-400" />} className="h-9 shrink-0 px-2.5 border-white/10 bg-white/5 text-slate-200 hover:border-white/20 hover:bg-white/10 hover:text-white">
             <span className="hidden xl:block">Reimprimir</span>
+          </Button>
+          <Button variant="outline" size="lg" onClick={() => openSystemWindow("orcamentos")} disabled={!isOnline}
+            title={isOnline ? "Orçamentos — abre em outra janela" : "Orçamentos precisa de internet"} aria-label="Orçamentos"
+            iconLeft={<FileText size={14} className="text-emerald-400" />} className="h-9 shrink-0 px-2.5 border-white/10 bg-white/5 text-slate-200 hover:border-white/20 hover:bg-white/10 hover:text-white">
+            <span className="hidden xl:block">Orçamentos</span>
+          </Button>
+          <Button variant="outline" size="lg" onClick={() => openSystemWindow("os")} disabled={!isOnline}
+            title={isOnline ? "Ordens de Serviço — abre em outra janela" : "Ordens de Serviço precisa de internet"} aria-label="Ordens de Serviço"
+            iconLeft={<Wrench size={14} className="text-rose-400" />} className="h-9 shrink-0 px-2.5 border-white/10 bg-white/5 text-slate-200 hover:border-white/20 hover:bg-white/10 hover:text-white">
+            <span className="hidden xl:block">O.S.</span>
           </Button>
           {/* Fullscreen toggle */}
           <Button variant="outline" size="lg" onClick={toggleFullscreen} title={isFullscreen ? "Sair de tela cheia" : "Tela cheia"} aria-label={isFullscreen ? "Sair de tela cheia" : "Tela cheia"}

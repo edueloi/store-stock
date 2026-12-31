@@ -286,6 +286,74 @@ function maybeShowTrayNotice() {
   });
 }
 
+// Telas do sistema que abrem numa janela do próprio app (com impressora e login já ativos), em vez do navegador.
+const TOOL_PAGES = {
+  orcamentos: { path: "/admin/orcamentos", title: "Orçamentos" },
+  os: { path: "/admin/ordens-servico", title: "Ordens de Serviço" },
+};
+const TOOL_PATH_RE = /^\/admin\/(orcamentos|ordens-servico)(\/|$)/;
+
+const TOOL_WEB_PREFERENCES = {
+  preload: path.join(__dirname, "preload.cjs"),
+  contextIsolation: true,
+  nodeIntegration: false,
+};
+
+// Links externos abrem no navegador do sistema. Ficam dentro do app: a vitrine da loja (/s/...),
+// Orçamentos e Ordens de Serviço (/admin/...) e os PDFs/blobs gerados pelas próprias telas.
+// A janela nova usa o mesmo preload, então imprime na térmica/A4 configurada como o PDV.
+function appWindowOpenHandler(getCurrentUrl) {
+  return ({ url }) => {
+    try {
+      if (/^blob:/i.test(url)) {
+        return { action: "allow", overrideBrowserWindowOptions: { width: 1000, height: 800, autoHideMenuBar: true, webPreferences: TOOL_WEB_PREFERENCES } };
+      }
+      const target = new URL(url);
+      const current = new URL(getCurrentUrl());
+      if (target.origin === current.origin && /^\/s\//.test(target.pathname)) {
+        return {
+          action: "allow",
+          overrideBrowserWindowOptions: { width: 1280, height: 860, autoHideMenuBar: true, title: "Catálogo" },
+        };
+      }
+      if (target.origin === current.origin && TOOL_PATH_RE.test(target.pathname)) {
+        const title = target.pathname.startsWith("/admin/orcamentos") ? "Orçamentos" : "Ordens de Serviço";
+        return {
+          action: "allow",
+          overrideBrowserWindowOptions: {
+            width: 1280, height: 860, minWidth: 900, minHeight: 600, autoHideMenuBar: true, title,
+            icon: path.join(__dirname, "icon.png"), backgroundColor: "#ffffff", webPreferences: TOOL_WEB_PREFERENCES,
+          },
+        };
+      }
+    } catch {}
+    shell.openExternal(url);
+    return { action: "deny" };
+  };
+}
+
+// Abre (ou traz para frente) a janela de Orçamentos / Ordens de Serviço pelo menu do PDV.
+const toolWindows = {};
+function openToolWindow(key) {
+  const page = TOOL_PAGES[key];
+  const { server } = readConfig();
+  if (!page || !server) return;
+  const existing = toolWindows[key];
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 900, minHeight: 600, autoHideMenuBar: true, title: page.title,
+    icon: path.join(__dirname, "icon.png"), backgroundColor: "#ffffff", webPreferences: TOOL_WEB_PREFERENCES,
+  });
+  toolWindows[key] = win;
+  win.on("closed", () => { delete toolWindows[key]; });
+  win.webContents.setWindowOpenHandler(appWindowOpenHandler(() => win.webContents.getURL() || `https://${server}/`));
+  win.loadURL(`https://${server}${page.path}`);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1366,
@@ -312,20 +380,7 @@ function createWindow() {
   // Exceção: vitrine pública da própria loja (/s/<slug>/...) abre numa janela do
   // próprio app (Chromium atual) — o navegador padrão do PC do cliente pode ser
   // muito antigo (ex.: Edge legado) e não renderizar o catálogo.
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      const target = new URL(url);
-      const current = new URL(mainWindow.webContents.getURL());
-      if (target.origin === current.origin && /^\/s\//.test(target.pathname)) {
-        return {
-          action: "allow",
-          overrideBrowserWindowOptions: { width: 1280, height: 860, autoHideMenuBar: true, title: "Catálogo" },
-        };
-      }
-    } catch {}
-    shell.openExternal(url);
-    return { action: "deny" };
-  });
+  mainWindow.webContents.setWindowOpenHandler(appWindowOpenHandler(() => mainWindow.webContents.getURL()));
 
   // Connection lost / server unreachable → offline screen with retry
   mainWindow.webContents.on("did-fail-load", (_e, code, _desc, validatedURL) => {
@@ -470,6 +525,9 @@ function buildMenu() {
         { label: "Buscar Produto", accelerator: fkey("F2"), click: () => mainWindow.webContents.send("pdv:shortcut", "focus-search") },
         { label: "Finalizar Venda", accelerator: fkey("F8"), click: () => mainWindow.webContents.send("pdv:shortcut", "checkout") },
         { label: "Nova Venda / Limpar Carrinho", accelerator: fkey("F9"), click: () => mainWindow.webContents.send("pdv:shortcut", "new-sale") },
+        { type: "separator" },
+        { label: "Orçamentos", accelerator: "CmdOrCtrl+Alt+O", click: () => openToolWindow("orcamentos") },
+        { label: "Ordens de Serviço", accelerator: "CmdOrCtrl+Alt+S", click: () => openToolWindow("os") },
         { type: "separator" },
         {
           label: "Reconfigurar Terminal...",
